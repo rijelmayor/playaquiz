@@ -41,6 +41,7 @@ export function AdminMaterialsEditor({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [recordedMaterials, setRecordedMaterials] = useState<MaterialRow[]>(materials);
   const [recordedLoading, setRecordedLoading] = useState(false);
+  const [productionMaterialReleases, setProductionMaterialReleases] = useState<any[]>([]);
   const [actualJobMaterialCost, setActualJobMaterialCost] = useState<number>(0);
   const [draft, setDraft] = useState<Partial<MaterialRow>>({});
   const [showRecordedExpenses, setShowRecordedExpenses] = useState(false);
@@ -55,12 +56,18 @@ export function AdminMaterialsEditor({
     setRecordedLoading(true);
     setError(null);
 
-    const [materialsResult, jobOrderResult] = await Promise.all([
+    const [materialsResult, releasesResult, jobOrderResult] = await Promise.all([
       supabase
         .from("job_order_materials")
         .select("material_id,job_order_id,material_name,specification,unit,estimated_qty,estimated_unit_cost,actual_qty,actual_unit_cost,status,created_at")
         .eq("job_order_id", jobOrderId)
         .order("created_at", { ascending: true }),
+      supabase
+        .from("fund_releases")
+        .select("release_id,job_order_id,category,amount,note,released_date")
+        .eq("job_order_id", jobOrderId)
+        .eq("category", "materials")
+        .order("released_date", { ascending: true }),
       supabase
         .from("job_orders")
         .select("actual_materials_cost")
@@ -69,8 +76,8 @@ export function AdminMaterialsEditor({
     ]);
 
     setRecordedLoading(false);
-    if (materialsResult.error || jobOrderResult.error) {
-      const message = materialsResult.error?.message || jobOrderResult.error?.message || "Unknown database error";
+    if (materialsResult.error || releasesResult.error || jobOrderResult.error) {
+      const message = materialsResult.error?.message || releasesResult.error?.message || jobOrderResult.error?.message || "Unknown database error";
       setError(`Could not load recorded material expenses: ${message}`);
       setRecordedMaterials(materials);
       return;
@@ -88,6 +95,7 @@ export function AdminMaterialsEditor({
       actual_unit_cost: m.actual_unit_cost ?? null,
       status: m.status ?? null
     })));
+    setProductionMaterialReleases(releasesResult.data ?? []);
     setActualJobMaterialCost(Number(jobOrderResult.data?.actual_materials_cost ?? 0));
   }
 
@@ -546,12 +554,27 @@ export function AdminMaterialsEditor({
             <div className="min-h-0 flex-1 overflow-y-auto p-5">
               {recordedLoading ? (
                 <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-8 text-center text-xs text-gray-400">Loading recorded expenses…</div>
-              ) : recordedMaterials.length === 0 ? (
+              ) : recordedMaterials.length === 0 && productionMaterialReleases.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50 px-4 py-8 text-center text-xs text-gray-400">
                   No material expenses have been recorded for this job yet.
                 </div>
               ) : (
                 <div className="space-y-2">
+                  {productionMaterialReleases.map((r) => (
+                    <div key={`release-${r.release_id}`} className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/50 p-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-semibold text-gray-900">{r.note || "Production material release"}</p>
+                          <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">Production actual</span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-gray-500">Released {r.released_date ? new Date(r.released_date).toLocaleString("en-PH") : "—"}</p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-sm font-bold text-gray-900">{money(Number(r.amount ?? 0))}</p>
+                        <p className="text-[10px] text-gray-500">Actual material cost</p>
+                      </div>
+                    </div>
+                  ))}
                   {recordedMaterials.map((m) => {
                     const isEditing = editingId === m.material_id;
                     const estLine =

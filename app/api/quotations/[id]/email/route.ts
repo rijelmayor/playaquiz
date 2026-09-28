@@ -291,25 +291,25 @@ export async function POST(
           quotation.additional_notes,
 
         discountType:
-          quotation.discount_type,
+          quotation.discount_type ?? "none",
 
         discountValue:
-          quotation.discount_value,
+          Number(quotation.discount_value) || 0,
 
         discountAmount:
-          quotation.discount_amount,
+          Number(quotation.discount_amount) || 0,
 
         taxEnabled:
-          quotation.tax_enabled,
+          Boolean(quotation.tax_enabled),
 
         taxRate:
-          quotation.tax_rate,
+          Number(quotation.tax_rate) || 0,
 
         taxAmount:
-          quotation.tax_amount,
+          Number(quotation.tax_amount) || 0,
 
         otherCharges:
-          quotation.other_charges,
+          Number(quotation.other_charges) || 0,
 
         otherChargesNote:
           quotation.other_charges_note,

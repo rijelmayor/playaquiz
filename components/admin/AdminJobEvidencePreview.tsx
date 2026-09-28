@@ -46,7 +46,7 @@ export function AdminJobEvidencePreview({
       },
       {
         key: "reference",
-        label: "Sample Mock Up",
+        label: "Visual Reference",
         images: referencePhotos,
         badgeClass: "bg-violet-50 text-violet-700 ring-violet-200"
       }
@@ -108,7 +108,7 @@ export function AdminJobEvidencePreview({
                   )}
                 </div>
                 <span className="mt-1 w-full truncate text-center text-[8px] font-semibold leading-3 text-gray-500">
-                  {group.key === "transaction" ? "Transaction" : group.key === "site_visit" ? "Site Visit" : "Mock Up"}
+                  {group.key === "transaction" ? "Transaction" : group.key === "site_visit" ? "Site Visit" : "Reference"}
                 </span>
               </div>
             );

@@ -33,7 +33,7 @@ export default async function AdminPortal() {
       .order("created_at", { ascending: false }),
     supabase
       .from("quotations")
-      .select("quotation_id, job_id, version, total, project_job_id, created_at, payment_terms")
+      .select("quotation_id, job_id, version, total, project_job_id, created_at, payment_terms, items, quotation_status, discount_type, discount_value, discount_amount, customer_name, tax_amount, other_charges")
       .order("created_at", { ascending: false }),
     supabase
       .from("payments")
@@ -286,7 +286,9 @@ export default async function AdminPortal() {
     };
   });
 
-  const adminPaymentJobs: AdminPaymentJob[] = adminJobs.map((job) => ({
+  const adminPaymentJobs: AdminPaymentJob[] = adminJobs.map((job) => {
+    const quote = latestQuotation.get(job.job_id);
+    return ({
     job_id: job.job_id,
     display_job_id: job.display_job_id,
     client_name: job.client_name,
@@ -296,6 +298,13 @@ export default async function AdminPortal() {
     quote_total:
       job.latest_quotation_total ?? job.quoted_value ?? job.final_value ?? 0,
     payment_terms: job.payment_terms,
+    customerContact: job.contact,
+    customerEmail: job.email,
+    customerAddress: job.location,
+    quotationId: quote?.quotation_id ?? null,
+    quotationVersion: quote?.version ?? null,
+    quotationItems: Array.isArray(quote?.items) ? quote.items.map((item: any) => ({ description: item.description ?? "", quantity: Number(item.quantity ?? 0), unit_price: Number(item.unit_price ?? 0) })) : [],
+    settings: quotationSettings ?? null,
     schedules: paymentScheduleRows
       .filter((schedule: any) => schedule.job_id === job.job_id)
       .map((schedule: any) => ({
@@ -319,7 +328,8 @@ export default async function AdminPortal() {
         reference_no: payment.reference_no,
         note: payment.note
       }))
-  }));
+    });
+  });
 
   const preQuoteRows = adminJobs
     .filter((job) => ["site_visit", "design_review"].includes(job.status))
@@ -339,8 +349,49 @@ export default async function AdminPortal() {
       quotation_id: job.latest_quotation_id,
       version:
         quotationRows.find((q: any) => q.quotation_id === job.latest_quotation_id)
-          ?.version ?? null
+          ?.version ?? null,
+      client_email: job.email ?? null
     }));
+
+  // Quotations eligible for post-approval revision:
+  // 1) quotation_status === "accepted", OR
+  // 2) the job has moved past "quoted" (approved / production / completed / etc.)
+  //    and still has a non-superseded latest quote (common when approve only
+  //    flipped job.status and left quotation_status as sent/draft).
+  // Used so Admin can apply a post-project discount and update contract total.
+  const postQuotedJobStatuses = new Set([
+    "approved",
+    "in_production",
+    "installed",
+    "paid",
+    "closed"
+  ]);
+  const postApprovalQuoteRows = quotationRows
+    .filter((q: any) => {
+      if (q.quotation_status === "superseded") return false;
+      if (q.quotation_status === "accepted") return true;
+      const job = adminJobs.find((j) => j.job_id === q.job_id);
+      return job != null && postQuotedJobStatuses.has(job.status);
+    })
+    .map((q: any) => {
+      const job = adminJobs.find((j) => j.job_id === q.job_id);
+      return {
+        job_id: q.job_id,
+        client_name: job?.client_name ?? q.customer_name ?? "Unknown",
+        job_status: job?.status ?? "unknown",
+        quotation_id: q.quotation_id,
+        project_job_id: q.project_job_id ?? null,
+        version: q.version ?? null,
+        total: Number(q.total) || 0,
+        discount_amount: Number(q.discount_amount) || 0,
+        quotation_status: q.quotation_status ?? "draft",
+        client_email: job?.email ?? null
+      };
+    })
+    // Prefer latest version per job (quotationRows are newest-first)
+    .filter((row: any, idx: number, arr: any[]) =>
+      arr.findIndex((r) => r.job_id === row.job_id) === idx
+    );
 
   const pendingDesignRows = designRows
     .filter((d: any) => d.status === "pending")
@@ -465,6 +516,7 @@ export default async function AdminPortal() {
         paymentJobs={adminPaymentJobs}
         preQuoteRows={preQuoteRows}
         pendingQuoteRows={pendingQuoteRows}
+        postApprovalQuoteRows={postApprovalQuoteRows}
         pendingDesignRows={pendingDesignRows}
         jobOrderCandidateRows={jobOrderCandidateRows}
         jobOrderDetailRows={jobOrderDetailRows}

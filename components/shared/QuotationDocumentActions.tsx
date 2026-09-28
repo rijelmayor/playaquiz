@@ -114,7 +114,10 @@ export function QuotationDocumentActions({
   settings,
   defaultEmail,
   editHref = `/sales/quotations/${quotation.quotation_id}/edit`,
-  mockupUrls = []
+  mockupUrls = [],
+  customerContact,
+  customerEmail,
+  customerLocation
 }: {
   quotation: QuotationForDocument;
   settings: QuotationSettings | null;
@@ -130,6 +133,11 @@ export function QuotationDocumentActions({
     | null
     | undefined
   )[];
+
+  /** Client/job fallbacks when quotation record has no contact fields. */
+  customerContact?: string | null;
+  customerEmail?: string | null;
+  customerLocation?: string | null;
 }) {
   const [downloading, setDownloading] =
     useState(false);
@@ -294,14 +302,16 @@ export function QuotationDocumentActions({
             quotation.customer_name ??
             "—",
 
+          // Prefer values stored on the quotation; fall back to client/job details
+          // so PDF always includes address, contact, and email when known.
           customerContact:
-            quotation.customer_contact,
+            quotation.customer_contact ?? customerContact ?? null,
 
           customerEmail:
-            quotation.customer_email,
+            quotation.customer_email ?? customerEmail ?? defaultEmail ?? null,
 
           customerLocation:
-            quotation.customer_location,
+            quotation.customer_location ?? customerLocation ?? null,
 
           projectJobId:
             quotation.project_job_id ??
@@ -342,25 +352,25 @@ export function QuotationDocumentActions({
             15,
 
           discountType:
-            quotation.discount_type,
+            quotation.discount_type ?? "none",
 
           discountValue:
-            quotation.discount_value,
+            Number(quotation.discount_value) || 0,
 
           discountAmount:
-            quotation.discount_amount,
+            Number(quotation.discount_amount) || 0,
 
           taxEnabled:
-            quotation.tax_enabled,
+            Boolean(quotation.tax_enabled),
 
           taxRate:
-            quotation.tax_rate,
+            Number(quotation.tax_rate) || 0,
 
           taxAmount:
-            quotation.tax_amount,
+            Number(quotation.tax_amount) || 0,
 
           otherCharges:
-            quotation.other_charges,
+            Number(quotation.other_charges) || 0,
 
           otherChargesNote:
             quotation.other_charges_note,

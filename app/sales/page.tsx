@@ -86,7 +86,15 @@ export default async function SalesPortal() {
     reference_photos: attachmentsWithUrls.filter(
       (a) => a.job_id === j.job_id && a.category === "reference"
     ),
-    quotations: (quotations ?? []).filter((q: any) => q.job_id === j.job_id)
+    quotations: (quotations ?? [])
+      .filter((q: any) => q.job_id === j.job_id)
+      .map((q: any) => ({
+        ...q,
+        customer_contact: q.customer_contact ?? j.clients?.contact ?? null,
+        customer_email: q.customer_email ?? j.clients?.email ?? null,
+        customer_location: q.customer_location ?? j.clients?.location ?? null,
+        job_name: q.job_name ?? j.job_name ?? null
+      }))
   }));
 
   const activeLeads = jobsWithClientName.length;

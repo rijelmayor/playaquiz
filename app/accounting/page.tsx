@@ -1,205 +1,80 @@
 import { createClient } from "@/lib/supabase/server";
 import { PortalShell } from "@/components/shared/PortalShell";
 import { renderPortal } from "@/components/shared/renderPortal";
-import { AccountingWorkspace, type AccountingExpense, type AccountingJob } from "@/components/accounting/AccountingWorkspace";
-import { PaymentLogger } from "@/components/accounting/PaymentLogger";
-import { CommissionQueue } from "@/components/accounting/CommissionQueue";
-import { CommissionControl, type AdminCommissionRow } from "@/components/accounting/CommissionControl";
-import { CommissionSettingsForm, type CommissionSettingsRow } from "@/components/accounting/CommissionSettingsForm";
-import { getJobControlTier } from "@/lib/workflow/jobControl";
+import { AccountingWorkspace, type AccountingCommission, type AccountingExpense, type AccountingJob, type AccountingPayment, type MonthlyPoint, type ProductionCost } from "@/components/accounting/AccountingWorkspace";
 
 export default async function AccountingPortal() {
   return renderPortal("Accounting", async () => {
     const supabase = createClient();
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) throw new Error("No signed-in session was found for this request.");
-
     const { data: accountingUser } = await supabase.from("users").select("user_id, name").eq("auth_id", session.user.id).single();
     if (!accountingUser) throw new Error("The signed-in account is not linked to an Accounting user record.");
 
-    const [jobsResult, expensesResult, openingResult, cashTrendResult, dashboardCashResult, dashboardReceivableResult, dashboardRevenueResult, dashboardProfitResult] = await Promise.all([
-      supabase.from("jobs").select(`job_id,status,quoted_value,final_value,clients(name),job_orders(job_order_id,estimated_materials_cost,actual_materials_cost,estimated_labor_cost,actual_labor_cost,estimated_logistics_cost,actual_logistics_cost,production_stage,priority,deadline),payments(amount,status,type,paid_date),job_commissions(commission_id,agent_id,split_pct,commission_type,commission_value,commission_rate,amount,status,paid_date,users(name))`)
-        .in("status", ["approved", "in_production", "installed", "paid", "closed"]),
+    const [jobsResult, quotesResult, expensesResult, openingResult, settingsResult] = await Promise.all([
+      supabase.from("jobs").select("job_id,job_name,created_at,status,quoted_value,final_value,client_id,clients(name),job_orders(job_order_id,actual_materials_cost,actual_labor_cost,actual_logistics_cost,production_stage),payments(payment_id,amount,status,type,paid_date,reference_no),job_commissions(commission_id,agent_id,amount,status,paid_date,users(name))").eq("cancelled", false),
+      supabase.from("quotations").select("quotation_id,job_id,total,quotation_status,supersedes_quotation_id,created_at,version").eq("quotation_status", "accepted").order("version", { ascending: false }),
       supabase.from("accounting_expenses").select("expense_id,job_id,category,description,payee,amount,status,expense_date,reference_no,jobs(clients(name))").order("expense_date", { ascending: false }),
-      supabase.from("accounting_opening_balances").select("*").eq("period_start", `${new Date().toISOString().slice(0, 7)}-01`).maybeSingle(),
-      supabase.from("payments").select("amount,paid_date,status").in("status", ["received","paid","completed"]).gte("paid_date", new Date(Date.now() - 365*24*60*60*1000).toISOString()).order("paid_date", { ascending: true }),
-      supabase.from("accounting_cash_position").select("current_cash_position").maybeSingle(),
-      supabase.from("accounting_customer_receivables").select("customer_receivables").maybeSingle(),
-      supabase.from("accounting_approved_revenue").select("approved_revenue").maybeSingle(),
-      supabase.from("accounting_estimated_job_profit").select("estimated_job_profit").maybeSingle()
+      supabase.from("accounting_opening_balances").select("period_start,cash_on_hand,bank_balance,opening_receivables,opening_payables").order("period_start", { ascending: false }).limit(1).maybeSingle(),
+      supabase.from("quotation_settings").select("company_name,company_address,company_contact,email_address").eq("id", 1).maybeSingle()
     ]);
-
-    const commissionSettingsResult = await supabase.from("commission_settings").select("settings_id, commission_type, commission_value, updated_at").eq("settings_id", 1).maybeSingle();
-    if (commissionSettingsResult.error) throw new Error(`Commission settings query failed: ${commissionSettingsResult.error.message}`);
-    const commissionSettings = commissionSettingsResult.data;
-
     if (jobsResult.error) throw new Error(`Accounting jobs query failed: ${jobsResult.error.message}`);
-    if (expensesResult.error) throw new Error(`Accounting expenses query failed: ${expensesResult.error.message}`);
+    if (quotesResult.error) throw new Error(`Accepted quotation query failed: ${quotesResult.error.message}`);
+    if (expensesResult.error) throw new Error(`Accounting expense query failed: ${expensesResult.error.message}`);
     if (openingResult.error) throw new Error(`Opening balance query failed: ${openingResult.error.message}`);
-    if (cashTrendResult.error) throw new Error(`Payment trend query failed: ${cashTrendResult.error.message}`);
-    if (dashboardCashResult.error) throw new Error(`Cash dashboard query failed: ${dashboardCashResult.error.message}`);
-    if (dashboardReceivableResult.error) throw new Error(`Receivables dashboard query failed: ${dashboardReceivableResult.error.message}`);
-    if (dashboardRevenueResult.error) throw new Error(`Revenue dashboard query failed: ${dashboardRevenueResult.error.message}`);
-    if (dashboardProfitResult.error) throw new Error(`Profit dashboard query failed: ${dashboardProfitResult.error.message}`);
 
-    const jobOrderIds = (jobsResult.data ?? []).flatMap((j: any) => (j.job_orders ?? []).map((jo: any) => jo.job_order_id)).filter(Boolean);
-    const [materialResult, qcResult, installationResult, requestResult] = await Promise.all([
-      jobOrderIds.length ? supabase.from("job_order_materials").select("material_id,job_order_id,status,actual_qty,actual_unit_cost").in("job_order_id", jobOrderIds) : Promise.resolve({ data: [], error: null } as any),
-      jobOrderIds.length ? supabase.from("job_order_qc_checks").select("qc_id,job_order_id,result,rework_required,inspected_at").in("job_order_id", jobOrderIds).order("inspected_at", { ascending: false }) : Promise.resolve({ data: [], error: null } as any),
-      jobOrderIds.length ? supabase.from("job_order_installations").select("installation_id,job_order_id,status,verified,updated_at,created_at").in("job_order_id", jobOrderIds).order("updated_at", { ascending: false, nullsFirst: false }) : Promise.resolve({ data: [], error: null } as any),
-      jobOrderIds.length ? supabase.from("job_order_material_requests").select("request_id,job_order_id,status").in("job_order_id", jobOrderIds) : Promise.resolve({ data: [], error: null } as any)
+    const acceptedQuoteByJob = new Map<string, any>();
+    for (const q of quotesResult.data ?? []) if (q.job_id && !acceptedQuoteByJob.has(q.job_id)) acceptedQuoteByJob.set(q.job_id, q);
+    const jobIds = (jobsResult.data ?? []).map((j:any)=>j.job_id);
+    const orders = (jobsResult.data ?? []).flatMap((j:any)=>(j.job_orders||[]));
+    const orderIds = orders.map((o:any)=>o.job_order_id).filter(Boolean);
+
+    const [materialsResult,laborResult,deliveriesResult,releasesResult] = await Promise.all([
+      orderIds.length ? supabase.from("job_order_materials").select("material_id,job_order_id,material_name,actual_qty,actual_unit_cost,created_at,updated_at,status").in("job_order_id",orderIds) : Promise.resolve({data:[],error:null} as any),
+      orderIds.length ? supabase.from("job_order_labor_logs").select("labor_log_id,job_order_id,worker_name,task,amount,work_date,created_at").in("job_order_id",orderIds) : Promise.resolve({data:[],error:null} as any),
+      orderIds.length ? supabase.from("job_order_deliveries").select("delivery_id,job_order_id,actual_cost,created_at,delivered_at,status").in("job_order_id",orderIds) : Promise.resolve({data:[],error:null} as any),
+      jobIds.length ? supabase.from("commission_releases").select("release_id,commission_id,job_id,agent_id,released_amount,released_at").in("job_id",jobIds) : Promise.resolve({data:[],error:null} as any)
     ]);
-    if (materialResult.error) throw new Error(`Production materials query failed: ${materialResult.error.message}`);
-    if (qcResult.error) throw new Error(`Production QC query failed: ${qcResult.error.message}`);
-    if (installationResult.error) throw new Error(`Production installation query failed: ${installationResult.error.message}`);
-    if (requestResult.error) throw new Error(`Production material requests query failed: ${requestResult.error.message}`);
+    if (materialsResult.error) throw new Error(`Material cost query failed: ${materialsResult.error.message}`);
+    if (laborResult.error) throw new Error(`Labor cost query failed: ${laborResult.error.message}`);
+    if (deliveriesResult.error) throw new Error(`Logistics cost query failed: ${deliveriesResult.error.message}`);
+    if (releasesResult.error) throw new Error(`Commission release query failed: ${releasesResult.error.message}`);
 
-    const materialsByOrder = new Map<string, any[]>();
-    for (const item of materialResult.data ?? []) {
-      const list = materialsByOrder.get(item.job_order_id) ?? [];
-      list.push(item);
-      materialsByOrder.set(item.job_order_id, list);
-    }
-    const qcByOrder = new Map<string, any>();
-    for (const item of qcResult.data ?? []) if (!qcByOrder.has(item.job_order_id)) qcByOrder.set(item.job_order_id, item);
-    const installationByOrder = new Map<string, any>();
-    for (const item of installationResult.data ?? []) if (!installationByOrder.has(item.job_order_id)) installationByOrder.set(item.job_order_id, item);
-    const pendingRequestsByOrder = new Map<string, number>();
-    for (const item of requestResult.data ?? []) if (item.status === "pending") pendingRequestsByOrder.set(item.job_order_id, (pendingRequestsByOrder.get(item.job_order_id) ?? 0) + 1);
+    const jobByOrder = new Map<string, any>();
+    for (const j of jobsResult.data ?? []) for (const o of j.job_orders ?? []) jobByOrder.set(o.job_order_id, j);
+    const releaseByCommission = new Map<string,number>();
+    for (const r of releasesResult.data ?? []) releaseByCommission.set(r.commission_id,(releaseByCommission.get(r.commission_id)||0)+Number(r.released_amount||0));
 
-    const expenses: AccountingExpense[] = (expensesResult.data ?? []).map((e: any) => ({
-      expense_id: e.expense_id,
-      job_id: e.job_id,
-      client_name: e.jobs?.clients?.name ?? "Company expense",
-      category: e.category,
-      description: e.description,
-      payee: e.payee,
-      amount: Number(e.amount ?? 0),
-      status: e.status,
-      expense_date: e.expense_date,
-      reference_no: e.reference_no
-    }));
+    const expenseRows: AccountingExpense[] = (expensesResult.data ?? []).map((e:any)=>({ expense_id:e.expense_id,job_id:e.job_id,client_name:e.jobs?.clients?.name||"Company expense",category:e.category,description:e.description,payee:e.payee,amount:Number(e.amount||0),status:e.status,expense_date:e.expense_date,reference_no:e.reference_no }));
+    const postedExpenseByJob = new Map<string,number>();
+    for(const e of expenseRows) if(e.job_id && e.status!=="void") postedExpenseByJob.set(e.job_id,(postedExpenseByJob.get(e.job_id)||0)+e.amount);
 
-    const jobExpenseTotals = new Map<string, number>();
-    expenses.filter(e => e.status !== "void" && e.job_id).forEach(e => jobExpenseTotals.set(e.job_id!, (jobExpenseTotals.get(e.job_id!) ?? 0) + e.amount));
+    const productionCosts: ProductionCost[] = [];
+    for(const m of materialsResult.data ?? []) { const j=jobByOrder.get(m.job_order_id); const amount=Number(m.actual_qty||0)*Number(m.actual_unit_cost||0); if(j&&amount>0) productionCosts.push({id:m.material_id,job_id:j.job_id,client_name:j.clients?.name||"Unknown",category:"materials",description:m.material_name||"Material",amount,date:(m.updated_at||m.created_at||"").slice(0,10)}); }
+    for(const l of laborResult.data ?? []) { const j=jobByOrder.get(l.job_order_id); const amount=Number(l.amount||0); if(j&&amount>0) productionCosts.push({id:l.labor_log_id,job_id:j.job_id,client_name:j.clients?.name||"Unknown",category:"labor",description:[l.worker_name,l.task].filter(Boolean).join(" — ")||"Labor",amount,date:(l.work_date||l.created_at||"").slice(0,10)}); }
+    for(const d of deliveriesResult.data ?? []) { const j=jobByOrder.get(d.job_order_id); const amount=Number(d.actual_cost||0); if(j&&amount>0) productionCosts.push({id:d.delivery_id,job_id:j.job_id,client_name:j.clients?.name||"Unknown",category:"logistics",description:"Delivery / logistics",amount,date:(d.delivered_at||d.created_at||"").slice(0,10)}); }
 
-    const jobs: AccountingJob[] = (jobsResult.data ?? []).map((j: any) => {
-      const jo = j.job_orders?.[0] ?? j.job_orders ?? {};
-      const received = (j.payments ?? []).filter((p: any) => p.status === "received").reduce((s: number, p: any) => s + Number(p.amount ?? 0), 0);
-      const commission = (j.job_commissions ?? []).filter((c: any) => c.status !== "void").reduce((s: number, c: any) => s + Number(c.amount ?? 0), 0);
-      const commissionPaid = (j.job_commissions ?? []).filter((c: any) => c.status === "paid").reduce((s: number, c: any) => s + Number(c.amount ?? 0), 0);
-      const finalValue = Number(j.final_value ?? j.quoted_value ?? 0);
-      return {
-        job_id: j.job_id,
-        client_name: j.clients?.name ?? "Unknown",
-        status: j.status,
-        production_stage: jo.production_stage ?? "materials",
-        priority: jo.priority ?? "normal",
-        production_deadline: jo.deadline ?? null,
-        latest_qc_result: jo.job_order_id ? (qcByOrder.get(jo.job_order_id)?.result ?? null) : null,
-        latest_qc_rework: jo.job_order_id ? Boolean(qcByOrder.get(jo.job_order_id)?.rework_required) : false,
-        installation_status: jo.job_order_id ? (installationByOrder.get(jo.job_order_id)?.status ?? null) : null,
-        installation_verified: jo.job_order_id ? Boolean(installationByOrder.get(jo.job_order_id)?.verified) : false,
-        pending_material_requests: jo.job_order_id ? (pendingRequestsByOrder.get(jo.job_order_id) ?? 0) : 0,
-        material_count: jo.job_order_id ? (materialsByOrder.get(jo.job_order_id)?.length ?? 0) : 0,
-        actual_cost_recorded: jo.actual_materials_cost != null && jo.actual_labor_cost != null && jo.actual_logistics_cost != null,
-        final_value: finalValue,
-        quoted_value: Number(j.quoted_value ?? 0),
-        received,
-        receivable: Math.max(0, finalValue - received),
-        est_materials: Number(jo.estimated_materials_cost ?? 0),
-        actual_materials: jo.actual_materials_cost == null ? null : Number(jo.actual_materials_cost),
-        est_labor: Number(jo.estimated_labor_cost ?? 0),
-        actual_labor: jo.actual_labor_cost == null ? null : Number(jo.actual_labor_cost),
-        est_logistics: Number(jo.estimated_logistics_cost ?? 0),
-        actual_logistics: jo.actual_logistics_cost == null ? null : Number(jo.actual_logistics_cost),
-        commission,
-        commission_paid: commissionPaid,
-        expenses: jobExpenseTotals.get(j.job_id) ?? 0,
-        closed: false,
-        override: false,
-        override_reason: null,
-        control_tier: getJobControlTier(finalValue)
-      };
+    const jobs: AccountingJob[] = (jobsResult.data ?? []).map((j:any)=>{
+      const q=acceptedQuoteByJob.get(j.job_id); const jo=j.job_orders?.[0]||{}; const contract=Number(q?.total ?? j.final_value ?? j.quoted_value ?? 0);
+      const received=(j.payments||[]).filter((p:any)=>p.status==="received").reduce((s:number,p:any)=>s+Number(p.amount||0),0);
+      const materials=jo.actual_materials_cost==null ? productionCosts.filter(p=>p.job_id===j.job_id&&p.category==="materials").reduce((s,p)=>s+p.amount,0) : Number(jo.actual_materials_cost||0);
+      const labor=jo.actual_labor_cost==null ? productionCosts.filter(p=>p.job_id===j.job_id&&p.category==="labor").reduce((s,p)=>s+p.amount,0) : Number(jo.actual_labor_cost||0);
+      const logistics=jo.actual_logistics_cost==null ? productionCosts.filter(p=>p.job_id===j.job_id&&p.category==="logistics").reduce((s,p)=>s+p.amount,0) : Number(jo.actual_logistics_cost||0);
+      const commissions=(j.job_commissions||[]).filter((c:any)=>c.status!=="void").reduce((s:number,c:any)=>s+Number(c.amount||0),0);
+      const released=(j.job_commissions||[]).reduce((s:number,c:any)=>s+(releaseByCommission.get(c.commission_id)||0),0);
+      const other=postedExpenseByJob.get(j.job_id)||0; const cost=materials+labor+logistics+other+commissions; const profit=contract-cost;
+      return {job_id:j.job_id,job_name:j.job_name||"Project",client_name:j.clients?.name||"Unknown",status:j.status,created_at:j.created_at,contract_value:contract,received,receivable:Math.max(0,contract-received),materials,labor,logistics,posted_expenses:other,commission:commissions,commission_released:released,actual_cost:cost,profit,margin:contract?profit/contract*100:0,production_stage:jo.production_stage||"—"};
     });
 
-    const closureResult = jobs.length
-      ? await supabase.from("accounting_job_closures").select("job_id, override, override_reason").in("job_id", jobs.map(j => j.job_id))
-      : { data: [], error: null };
-    if (closureResult.error) throw new Error(`Accounting closure query failed: ${closureResult.error.message}`);
-    const closuresById = new Map((closureResult.data ?? []).map((r: any) => [r.job_id, r]));
-    jobs.forEach(j => {
-      const closure = closuresById.get(j.job_id);
-      j.closed = Boolean(closure);
-      j.override = Boolean(closure?.override);
-      j.override_reason = closure?.override_reason ?? null;
-    });
+    const payments: AccountingPayment[]=(jobsResult.data??[]).flatMap((j:any)=>(j.payments||[]).map((p:any)=>({payment_id:p.payment_id,job_id:j.job_id,client_name:j.clients?.name||"Unknown",amount:Number(p.amount||0),type:p.type,paid_date:p.paid_date,reference_no:p.reference_no||null})));
+    const commissions: AccountingCommission[]=(jobsResult.data??[]).flatMap((j:any)=>(j.job_commissions||[]).filter((c:any)=>c.status!=="void").map((c:any)=>({commission_id:c.commission_id,job_id:j.job_id,client_name:j.clients?.name||"Unknown",agent_name:c.users?.name||"Sales agent",amount:Number(c.amount||0),status:c.status,paid_date:c.paid_date||null})));
 
-    const commissionRows = (jobsResult.data ?? []).flatMap((j: any) => (j.job_commissions ?? []).map((c: any) => ({
-      commission_id: c.commission_id ?? `${j.job_id}-commission`,
-      agent_name: c.users?.name ?? "Sales agent",
-      client_name: j.clients?.name ?? "Unknown",
-      amount: Number(c.amount ?? 0),
-      status: c.status
-    })));
+    const now=new Date(); const monthly: MonthlyPoint[]=[];
+    for(let i=11;i>=0;i--){ const d=new Date(now.getFullYear(),now.getMonth()-i,1); const key=d.toISOString().slice(0,7); const monthJobs=jobs.filter(j=>j.created_at.slice(0,7)===key); const collectionValue=payments.filter(p=>(p.paid_date||"").slice(0,7)===key&&p.amount>0).reduce((s,p)=>s+p.amount,0); const client=productionCosts.filter(p=>p.date.slice(0,7)===key).reduce((s,p)=>s+p.amount,0)+expenseRows.filter(e=>e.job_id&&e.status!=="void"&&e.expense_date.slice(0,7)===key).reduce((s,e)=>s+e.amount,0); const office=expenseRows.filter(e=>!e.job_id&&e.status!=="void"&&e.expense_date.slice(0,7)===key).reduce((s,e)=>s+e.amount,0); const comm=commissions.filter(c=>(c.paid_date||"").slice(0,7)===key&&c.status==="paid").reduce((s,c)=>s+c.amount,0); const revenue=monthJobs.reduce((s,j)=>s+j.contract_value,0); monthly.push({month:key,revenue,collections:collectionValue,clientExpenses:client,officeExpenses:office,commissions:comm,profit:revenue-client-comm}); }
 
-    const commissionControlRows: AdminCommissionRow[] = (jobsResult.data ?? []).flatMap((j: any) => (j.job_commissions ?? []).map((c: any) => ({
-      commission_id: c.commission_id ?? `${j.job_id}-commission`,
-      job_id: j.job_id,
-      agent_name: c.users?.name ?? "Sales agent",
-      client_name: j.clients?.name ?? "Unknown",
-      commission_type: c.commission_type ?? "percentage",
-      commission_value: Number(c.commission_value ?? c.commission_rate ?? 0),
-      split_pct: Number(c.split_pct ?? 100),
-      amount: c.amount == null ? null : Number(c.amount),
-      status: c.status
-    })));
-
-    const paymentRows = (jobsResult.data ?? []).filter((j: any) => {
-      const payments = j.payments ?? [];
-      return !payments.some((p: any) => p.status === "received" && p.type === "down_payment") || !payments.some((p: any) => p.status === "received" && p.type === "balance");
-    }).map((j: any) => ({ job_id: j.job_id, client_name: j.clients?.name ?? "Unknown", quoted_value: j.quoted_value, final_value: j.final_value }));
-
-    const opening = openingResult.data;
-    const trendMap = new Map<string, { month: string; collections: number; expenses: number }>();
-    const monthKey = (value: string) => value.slice(0, 7);
-    for (const p of cashTrendResult.data ?? []) {
-      const key = monthKey(p.paid_date);
-      const row = trendMap.get(key) ?? { month: key, collections: 0, expenses: 0 };
-      row.collections += Number(p.amount ?? 0);
-      trendMap.set(key, row);
-    }
-    for (const e of expensesResult.data ?? []) if (e.status === "paid" && !e.job_id) {
-      const key = String(e.expense_date).slice(0, 7);
-      const row = trendMap.get(key) ?? { month: key, collections: 0, expenses: 0 };
-      row.expenses += Number(e.amount ?? 0);
-      trendMap.set(key, row);
-    }
-    const cashTrend = Array.from(trendMap.values()).sort((a,b) => a.month.localeCompare(b.month)).slice(-12);
-    const dashboardMetrics = {
-      currentCash: Number(dashboardCashResult.data?.current_cash_position ?? 0),
-      receivable: Number(dashboardReceivableResult.data?.customer_receivables ?? 0),
-      revenue: Number(dashboardRevenueResult.data?.approved_revenue ?? 0),
-      profit: Number(dashboardProfitResult.data?.estimated_job_profit ?? 0)
-    };
-    const currentMonth = new Date().toISOString().slice(0, 7);
-    const inCurrentMonth = (value: string | null | undefined) => Boolean(value && value.slice(0, 7) === currentMonth);
-    const cashMovement = {
-      collections: (jobsResult.data ?? []).reduce((sum: number, j: any) => sum + (j.payments ?? []).filter((p: any) => p.status === "received" && inCurrentMonth(p.paid_date)).reduce((s: number, p: any) => s + Number(p.amount ?? 0), 0), 0),
-      releases: 0,
-      commissionPayouts: (jobsResult.data ?? []).reduce((sum: number, j: any) => sum + (j.job_commissions ?? []).filter((c: any) => c.status === "paid" && inCurrentMonth(c.paid_date)).reduce((s: number, c: any) => s + Number(c.amount ?? 0), 0), 0),
-      paidExpenses: expenses.filter(e => e.status === "paid" && e.expense_date.slice(0, 7) === currentMonth).reduce((s, e) => s + e.amount, 0)
-    };
-
-
+    const opening=openingResult.data ? {period_start:openingResult.data.period_start,cash_on_hand:Number(openingResult.data.cash_on_hand||0),bank_balance:Number(openingResult.data.bank_balance||0),opening_receivables:Number(openingResult.data.opening_receivables||0),opening_payables:Number(openingResult.data.opening_payables||0)} : null;
     return <PortalShell active="/accounting" eyebrow="Accounting portal" title="Financial control center" roleLabel="Accounting" personName={accountingUser.name}>
-      <AccountingWorkspace jobs={jobs} expenses={expenses} openingBalance={opening} accountingUserId={accountingUser.user_id} currentMonth={currentMonth} cashMovement={cashMovement} dashboardMetrics={dashboardMetrics} cashTrend={cashTrend} />
-      <div className="mt-5"><PaymentLogger rows={paymentRows} /></div>
-            <div className="mt-5 space-y-5">
-        <CommissionSettingsForm settings={commissionSettings as CommissionSettingsRow | null} accountingUserId={accountingUser.user_id} />
-        <CommissionControl rows={commissionControlRows} />
-        <CommissionQueue rows={commissionRows} />
-      </div>
+      <AccountingWorkspace jobs={jobs} payments={payments} expenses={expenseRows} productionCosts={productionCosts} commissions={commissions} openingBalance={opening} monthly={monthly} company={{name: settingsResult.data?.company_name || "Delight Works Advertising Signages", address: settingsResult.data?.company_address || "", contact: settingsResult.data?.company_contact || "", email: settingsResult.data?.email_address || ""}}/>
     </PortalShell>;
   });
 }

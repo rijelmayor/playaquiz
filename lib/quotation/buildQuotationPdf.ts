@@ -9,7 +9,6 @@ import {
 export interface QuotationPdfItem {
   description: string;
   quantity: number;
-  unit?: string;
   unit_price: number;
 }
 
@@ -305,36 +304,61 @@ export async function buildQuotationPdfBytes(
     });
   }
 
+  // Company block (same visual order as payment acknowledgment receipt):
+  //   1) Company name
+  //   2) Address (below name)
+  //   3) Contact numbers
+  //   4) Email · Website
   const companyX = MARGIN + 150;
+  const companyInfoColor = rgb(0.9, 0.93, 0.94);
 
   text(
-    data.companyName,
+    data.companyName || "DW AdSign",
     companyX,
-    PAGE_HEIGHT - 68,
+    PAGE_HEIGHT - 58,
     12,
     bold,
     rgb(1, 1, 1)
   );
 
-  wrapped(
-    data.companyAddress,
-    companyX,
-    7.5,
-    300,
-    10,
-    font,
-    rgb(0.86, 0.9, 0.91)
-  );
+  const addressLines = wrapText(data.companyAddress || "", font, 7.2, 285);
+  addressLines.slice(0, 2).forEach((line, index) => {
+    text(
+      line,
+      companyX,
+      PAGE_HEIGHT - 72 - index * 9,
+      7.2,
+      font,
+      companyInfoColor
+    );
+  });
 
+  const addressOffset = Math.max(1, Math.min(2, addressLines.length || 1));
   text(
-    `Contact: ${data.companyContact}`,
+    `Contact: ${data.companyContact || "—"}`,
     companyX,
-    PAGE_HEIGHT - 100,
-    7.5,
+    PAGE_HEIGHT - 72 - addressOffset * 9 - 4,
+    7.2,
     font,
-    rgb(0.86, 0.9, 0.91)
+    companyInfoColor
   );
 
+  const digitalContact = [data.emailAddress, data.website]
+    .filter(Boolean)
+    .join("  ·  ");
+  if (digitalContact) {
+    text(
+      digitalContact,
+      companyX,
+      PAGE_HEIGHT - 72 - addressOffset * 9 - 16,
+      7.0,
+      font,
+      companyInfoColor
+    );
+  }
+
+  // Do not leave global `y` near the top of the page (that was drawing
+  // the address above the company name via wrapped()).
   y = PAGE_HEIGHT - 145;
 
   // ─────────────────────────────────────────────────────────────────────
@@ -396,11 +420,13 @@ export async function buildQuotationPdfBytes(
   // CUSTOMER CARD
   // ─────────────────────────────────────────────────────────────────────
 
+  // Customer details card — always show name, address, contact, email
+  // (same information block style as the payment acknowledgment receipt).
   page.drawRectangle({
     x: MARGIN,
-    y: y - 54,
+    y: y - 78,
     width: contentWidth,
-    height: 62,
+    height: 86,
     color: LIGHT,
     borderColor: BORDER,
     borderWidth: 0.7,
@@ -424,40 +450,59 @@ export async function buildQuotationPdfBytes(
     INK
   );
 
-  if (data.customerContact) {
+  const customerMetaX = MARGIN + 205;
+  const addressSource = (data.customerLocation || "").trim();
+  const customerAddressLines = wrapText(
+    addressSource ? addressSource : "—",
+    font,
+    7.3,
+    300
+  );
+  text(
+    `Address: ${customerAddressLines[0] || "—"}`,
+    customerMetaX,
+    y - 23,
+    7.3,
+    font,
+    MUTED
+  );
+  if (customerAddressLines[1]) {
     text(
-      data.customerContact,
-      MARGIN + 12,
-      y - 37,
-      7.5,
+      customerAddressLines[1],
+      customerMetaX,
+      y - 33,
+      7.3,
       font,
       MUTED
     );
   }
 
-  if (data.customerEmail) {
-    text(
-      data.customerEmail,
-      MARGIN + 190,
-      y - 37,
-      7.5,
-      font,
-      MUTED
-    );
-  }
+  text(
+    `Contact: ${data.customerContact?.trim() || "—"}`,
+    MARGIN + 12,
+    y - 40,
+    7.3,
+    font,
+    MUTED
+  );
+  text(
+    `Email: ${data.customerEmail?.trim() || "—"}`,
+    MARGIN + 12,
+    y - 54,
+    7.3,
+    font,
+    MUTED
+  );
+  text(
+    `Job / Project: ${data.projectJobId || "—"}`,
+    customerMetaX,
+    y - 54,
+    7.3,
+    font,
+    MUTED
+  );
 
-  if (data.customerLocation) {
-    text(
-      data.customerLocation,
-      MARGIN + 190,
-      y - 23,
-      7.5,
-      font,
-      MUTED
-    );
-  }
-
-  y -= 72;
+  y -= 96;
 
   // ─────────────────────────────────────────────────────────────────────
   // PROJECT DESCRIPTION
@@ -529,17 +574,8 @@ export async function buildQuotationPdfBytes(
   );
 
   text(
-    "UNIT",
-    MARGIN + 370,
-    tableTop - 13,
-    7.5,
-    bold,
-    rgb(1, 1, 1)
-  );
-
-  text(
     "UNIT PRICE",
-    MARGIN + 398,
+    MARGIN + 385,
     tableTop - 13,
     7.5,
     bold,
@@ -562,9 +598,9 @@ export async function buildQuotationPdfBytes(
   for (let idx = 0; idx < data.items.length; idx++) {
     const item = data.items[idx];
 
-    const lineTotal =
-      (item.quantity || 0) *
-      (item.unit_price || 0);
+    const qty = Number(item.quantity) || 0;
+    const unitPrice = Number(item.unit_price) || 0;
+    const lineTotal = qty * unitPrice;
 
     subtotal += lineTotal;
 
@@ -604,34 +640,30 @@ export async function buildQuotationPdfBytes(
     });
 
     text(
-      String(item.quantity),
+      String(qty),
       MARGIN + 342,
       y,
       8.2
     );
 
-    text(
-      item.unit || "unit",
-      MARGIN + 370,
-      y,
-      8.2
-    );
+    {
+      const unitLabel = money(unitPrice);
+      const unitW = font.widthOfTextAtSize(unitLabel, 8.2);
+      text(unitLabel, MARGIN + 460 - unitW, y, 8.2);
+    }
 
-    text(
-      money(item.unit_price),
-      MARGIN + 398,
-      y,
-      8.2
-    );
-
-    text(
-      money(lineTotal),
-      MARGIN + 470,
-      y,
-      8.2,
-      bold,
-      INK
-    );
+    {
+      const lineLabel = money(lineTotal);
+      const lineW = bold.widthOfTextAtSize(lineLabel, 8.2);
+      text(
+        lineLabel,
+        MARGIN + contentWidth - 4 - lineW,
+        y,
+        8.2,
+        bold,
+        INK
+      );
+    }
 
     page.drawLine({
       start: {
@@ -653,9 +685,35 @@ export async function buildQuotationPdfBytes(
   // TOTALS
   // ─────────────────────────────────────────────────────────────────────
 
-  const discount = data.discountAmount ?? 0;
-  const tax = data.taxAmount ?? 0;
-  const charges = data.otherCharges ?? 0;
+  // Coerce numeric fields (Postgres numeric can arrive as string).
+  // Prefer stored discount_amount; if missing but type/value are set, recompute
+  // so the PDF always reflects an applied discount after the subtotal.
+  const storedDiscount = Number(data.discountAmount);
+  let discount = Number.isFinite(storedDiscount) && storedDiscount > 0 ? storedDiscount : 0;
+  const discountType = data.discountType ?? "none";
+  const rawDiscountValue = Number(data.discountValue);
+  if (
+    !(discount > 0) &&
+    discountType !== "none" &&
+    Number.isFinite(rawDiscountValue) &&
+    rawDiscountValue > 0
+  ) {
+    discount =
+      discountType === "percentage"
+        ? Math.min(subtotal, (subtotal * Math.max(0, rawDiscountValue)) / 100)
+        : Math.min(subtotal, Math.max(0, rawDiscountValue));
+  }
+  const tax = Number(data.taxAmount) || 0;
+  const charges = Number(data.otherCharges) || 0;
+
+  // Final safeguard: if amounts still look discounted but discount stayed 0
+  // (e.g. odd string/null edge cases), derive it from type/value once more.
+  if (!(discount > 0) && discountType !== "none" && Number.isFinite(rawDiscountValue) && rawDiscountValue > 0) {
+    discount =
+      discountType === "percentage"
+        ? Math.min(subtotal, (subtotal * Math.max(0, rawDiscountValue)) / 100)
+        : Math.min(subtotal, Math.max(0, rawDiscountValue));
+  }
 
   const total = Math.max(
     0,
@@ -666,8 +724,22 @@ export async function buildQuotationPdfBytes(
 
   ensure(105);
 
-  const summaryX = MARGIN + 345;
-  const valueX = MARGIN + 470;
+  const summaryX = MARGIN + 300;
+  // Right edge of the content area — amounts are right-aligned so the
+  // last decimals are never clipped off the page.
+  const valueRight = MARGIN + contentWidth - 4;
+
+  const drawRightMoney = (
+    value: number,
+    yy: number,
+    size: number,
+    f: PDFFont,
+    color = INK
+  ) => {
+    const label = money(value);
+    const w = f.widthOfTextAtSize(label, size);
+    text(label, valueRight - w, yy, size, f, color);
+  };
 
   const summary = (
     label: string,
@@ -684,9 +756,8 @@ export async function buildQuotationPdfBytes(
       MUTED
     );
 
-    text(
-      money(value),
-      valueX,
+    drawRightMoney(
+      value,
       y,
       8,
       boldValue ? bold : font,
@@ -702,12 +773,12 @@ export async function buildQuotationPdfBytes(
   );
 
   if (discount > 0) {
+    const pctLabel =
+      discountType === "percentage" && Number.isFinite(rawDiscountValue) && rawDiscountValue > 0
+        ? ` (${rawDiscountValue}%)`
+        : "";
     summary(
-      `Discount${
-        data.discountType === "percentage"
-          ? ` (${data.discountValue ?? 0}%)`
-          : ""
-      }`,
+      `Discount${pctLabel}`,
       -discount,
       rgb(0.75, 0.15, 0.18)
     );
@@ -727,36 +798,40 @@ export async function buildQuotationPdfBytes(
     );
   }
 
+  // Leave a clear gap so the blue TOTAL bar never covers Subtotal / Discount / Tax lines.
+  y -= 6;
+  ensure(36);
+
+  const totalBarHeight = 28;
   page.drawRectangle({
     x: summaryX - 8,
-    y: y - 8,
+    y: y - totalBarHeight + 10,
     width:
       contentWidth -
       (summaryX - MARGIN) +
       8,
-    height: 27,
+    height: totalBarHeight,
     color: BLUE,
   });
 
   text(
     "TOTAL",
     summaryX,
-    y + 2,
+    y - 6,
     10,
     bold,
     rgb(1, 1, 1)
   );
 
-  text(
-    money(total),
-    valueX,
-    y + 2,
+  drawRightMoney(
+    total,
+    y - 6,
     10,
     bold,
     rgb(1, 1, 1)
   );
 
-  y -= 28;
+  y -= totalBarHeight + 6;
 
   // ─────────────────────────────────────────────────────────────────────
   // ADDITIONAL NOTES
@@ -1220,7 +1295,7 @@ export async function buildQuotationPdfBytes(
         y = PAGE_HEIGHT - MARGIN;
 
         text(
-          "SAMPLE MOCK-UP",
+          "VISUAL REFERENCES",
           MARGIN,
           y,
           16,
@@ -1317,7 +1392,7 @@ export async function buildQuotationPdfBytes(
           });
 
           text(
-            `Sample Mock-Up ${
+            `Visual Reference ${
               start + i + 1
             } of ${embedded.length}`,
             MARGIN,

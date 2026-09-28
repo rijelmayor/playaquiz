@@ -135,6 +135,9 @@ export function ClientList({
           {
             job_id: detailJob.job_id,
             client_name: detailJob.client_name,
+            contact: detailJob.contact,
+            email: detailJob.email,
+            location: detailJob.location,
             next_version: (detailJob.quotations?.length ?? 0) + 1
           }
         ]
@@ -460,7 +463,7 @@ export function ClientList({
                 {detailJob.reference_photos.length > 0 && (
                   <div className="mt-3">
                     <p className="text-[11px] font-medium uppercase tracking-wide text-gray-400">
-                      Sample mock up
+                      Visual reference
                     </p>
                     <AttachmentGallery
                       attachments={detailJob.reference_photos}
@@ -521,6 +524,9 @@ export function ClientList({
                 settings={quotationSettings}
                 defaultEmail={detailJob.email}
                 mockupUrls={detailJob.reference_photos.map((p) => p.signed_url)}
+                customerContact={detailJob.contact}
+                customerEmail={detailJob.email}
+                customerLocation={detailJob.location}
               />
 
               {needsQuote.length > 0 && (

@@ -25,6 +25,7 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const router = useRouter();
   const supabase = createClient();
 
@@ -38,8 +39,29 @@ export default function LoginPage() {
       setSubmitting(false);
       return;
     }
+    // Keep a full-screen loader visible while Next resolves role → portal.
+    // Without this, users see a blank white page for several seconds.
+    setRedirecting(true);
     router.push("/");
     router.refresh();
+  }
+
+  if (redirecting) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-gray-50 px-6">
+        <div className="flex flex-col items-center gap-4">
+          <div
+            className="h-10 w-10 animate-spin rounded-full border-[3px] border-gray-200 border-t-gray-900"
+            role="status"
+            aria-label="Loading"
+          />
+          <div className="text-center">
+            <p className="text-sm font-semibold text-gray-900">Signing you in…</p>
+            <p className="mt-1 text-xs text-gray-500">Loading your portal</p>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (

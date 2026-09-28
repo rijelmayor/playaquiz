@@ -9,7 +9,7 @@ const CATEGORY_LABELS: Record<AttachmentCategory, string> = {
   transaction: "Transaction photo",
   site_visit: "Site visit photo",
   approved_design: "Approved design photo",
-  reference: "Sample Mock Up",
+  reference: "Visual reference",
   order_reference: "Order reference image",
   production_progress: "Production progress photo",
   qc: "QC photo",

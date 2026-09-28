@@ -5,13 +5,19 @@ export function QuotationList({
   quotations,
   settings,
   defaultEmail,
-  mockupUrls = []
+  mockupUrls = [],
+  customerContact,
+  customerEmail,
+  customerLocation
 }: {
   quotations: QuotationForDocument[];
   settings: QuotationSettings | null;
   defaultEmail: string | null;
   /** Signed URLs for Sample Mock-Up photos to embed in generated PDFs. */
   mockupUrls?: (string | null | undefined)[];
+  customerContact?: string | null;
+  customerEmail?: string | null;
+  customerLocation?: string | null;
 }) {
   if (quotations.length === 0) return null;
 
@@ -38,6 +44,9 @@ export function QuotationList({
             settings={settings}
             defaultEmail={defaultEmail}
             mockupUrls={mockupUrls}
+            customerContact={customerContact}
+            customerEmail={customerEmail}
+            customerLocation={customerLocation}
           />
         </div>
       ))}

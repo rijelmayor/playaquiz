@@ -15,7 +15,7 @@ type Attachment = {
 const LABELS: Record<string, string> = {
   transaction: "Transaction photo",
   site_visit: "Site visit photo",
-  reference: "Sample Mock Up"
+  reference: "Visual reference"
 };
 
 const MAX_SOURCE_FILE_BYTES = 10 * 1024 * 1024;

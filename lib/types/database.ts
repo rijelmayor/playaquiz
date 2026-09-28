@@ -158,7 +158,6 @@ export interface QuotationItem {
   id: string;
   description: string;
   quantity: number;
-  unit?: string;
   unit_price: number;
 }
 

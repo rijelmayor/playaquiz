@@ -6,6 +6,8 @@ import { StatusBadge } from "@/components/shared/StatusBadge";
 import { AdminPaymentManager, type AdminPaymentJob } from "@/components/admin/AdminPaymentManager";
 import { QuotationCreateForm } from "@/components/shared/QuotationCreateForm";
 import { QuotationQueue } from "@/components/admin/QuotationQueue";
+import { PostApprovalQuotationRevision, type PostApprovalQuoteRow } from "@/components/admin/PostApprovalQuotationRevision";
+import { AdminQuotationActions } from "@/components/admin/AdminQuotationActions";
 import { DesignApprovalQueue } from "@/components/admin/DesignApprovalQueue";
 import { JobOrderCreateForm } from "@/components/admin/JobOrderCreateForm";
 import { JobOrderDetailManager, type AdminJobOrderDetailRow } from "@/components/admin/JobOrderDetailManager";
@@ -14,6 +16,7 @@ import { AdminMaterialsEditor, type MaterialRow } from "@/components/admin/Admin
 import { QuotationSettingsForm } from "@/components/admin/QuotationSettingsForm";
 import { AuditTrail } from "@/components/admin/AuditTrail";
 import { AdminJobEvidencePreview } from "@/components/admin/AdminJobEvidencePreview";
+import { AdminExpenseRecorder } from "@/components/admin/AdminExpenseRecorder";
 import type { FollowUpStatus, JobStatus, PaymentTerms, QuotationSettings, SiteVisitStatus } from "@/lib/types/database";
 
 export interface AdminJobRow {
@@ -132,6 +135,7 @@ export function AdminWorkspace({
   paymentJobs,
   preQuoteRows,
   pendingQuoteRows,
+  postApprovalQuoteRows = [],
   pendingDesignRows,
   jobOrderCandidateRows,
   jobOrderDetailRows,
@@ -157,6 +161,7 @@ export function AdminWorkspace({
     quotation_id: string | null;
     version: number | null;
   }[];
+  postApprovalQuoteRows?: PostApprovalQuoteRow[];
   pendingDesignRows: {
     design_id: string;
     job_id: string;
@@ -193,6 +198,8 @@ export function AdminWorkspace({
   const [detailJobId, setDetailJobId] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showAudit, setShowAudit] = useState(false);
+  const [showExpense, setShowExpense] = useState(false);
+  const [showPostApproval, setShowPostApproval] = useState(false);
 
   const detailJob = detailJobId
     ? jobs.find((j) => j.job_id === detailJobId) ?? null
@@ -355,7 +362,18 @@ export function AdminWorkspace({
             {filtered.length} of {jobs.length}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowExpense((v) => !v)}
+            className={`rounded-xl border px-3 py-2 text-xs font-semibold shadow-sm ${
+              showExpense
+                ? "border-emerald-400 bg-emerald-50 text-emerald-800"
+                : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+            }`}
+          >
+            💸 Record expense
+          </button>
           <button
             type="button"
             onClick={() => setShowSettings((v) => !v)}
@@ -370,8 +388,24 @@ export function AdminWorkspace({
           >
             📋 Audit
           </button>
+          <button
+            type="button"
+            onClick={() => setShowPostApproval((v) => !v)}
+            className={`rounded-xl border px-3 py-2 text-xs font-semibold shadow-sm ${
+              showPostApproval
+                ? "border-amber-500 bg-amber-50 text-amber-900"
+                : "border-gray-300 bg-white text-gray-700 hover:bg-gray-50"
+            }`}
+          >
+            💱 Post-approval quotes
+            {postApprovalQuoteRows.length > 0
+              ? ` (${postApprovalQuoteRows.length})`
+              : ""}
+          </button>
         </div>
       </div>
+
+      {showExpense && <AdminExpenseRecorder adminId={adminId} />}
 
       {showSettings && (
         <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -407,6 +441,12 @@ export function AdminWorkspace({
       {showAudit && (
         <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
           <AuditTrail rows={auditRows} />
+        </div>
+      )}
+
+      {showPostApproval && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/30 p-4 shadow-sm">
+          <PostApprovalQuotationRevision rows={postApprovalQuoteRows} />
         </div>
       )}
 
@@ -627,6 +667,26 @@ export function AdminWorkspace({
                 </p>
               )}
 
+              {/* Quotation PDF download / email — any job that already has a quote */}
+              {detailJob.latest_quotation_id && (
+                <section className="rounded-2xl border border-sky-100 bg-sky-50/40 p-3">
+                  <p className="mb-2 text-xs font-bold text-sky-800">
+                    📎 Quotation document
+                  </p>
+                  <p className="mb-2 text-[11px] text-gray-500">
+                    Download the PDF or email it to the client. Same document
+                    Sales uses.
+                  </p>
+                  <AdminQuotationActions
+                    quotationId={detailJob.latest_quotation_id}
+                    defaultEmail={detailJob.email ?? null}
+                    editHref={`/admin/quotations/${detailJob.latest_quotation_id}/edit`}
+                    showEdit
+                    editLabel="Edit / Revise"
+                  />
+                </section>
+              )}
+
               {/* Create quotation */}
               {preQuoteRows.some((r) => r.job_id === detailJob.job_id) && (
                 <section className="rounded-2xl border border-blue-100 bg-blue-50/40 p-3">
@@ -651,6 +711,20 @@ export function AdminWorkspace({
                   </p>
                   <QuotationQueue
                     rows={pendingQuoteRows.filter(
+                      (r) => r.job_id === detailJob.job_id
+                    )}
+                  />
+                </section>
+              )}
+
+              {/* Post-approval quotation revision (accepted quotes) */}
+              {postApprovalQuoteRows.some((r) => r.job_id === detailJob.job_id) && (
+                <section className="rounded-2xl border border-amber-100 bg-amber-50/40 p-3">
+                  <p className="mb-2 text-xs font-bold text-amber-900">
+                    💱 Post-approval discount / revision
+                  </p>
+                  <PostApprovalQuotationRevision
+                    rows={postApprovalQuoteRows.filter(
                       (r) => r.job_id === detailJob.job_id
                     )}
                   />

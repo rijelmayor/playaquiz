@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
+import { AdminQuotationActions } from "@/components/admin/AdminQuotationActions";
 
 interface QuotationRow {
   job_id: string;
@@ -10,6 +11,8 @@ interface QuotationRow {
   quoted_value: number;
   quotation_id: string | null;
   version: number | null;
+  /** Optional client email for send default */
+  client_email?: string | null;
 }
 
 export function QuotationQueue({ rows }: { rows: QuotationRow[] }) {
@@ -20,10 +23,16 @@ export function QuotationQueue({ rows }: { rows: QuotationRow[] }) {
 
   async function approve(jobId: string) {
     if (actionLock.current) return;
-    actionLock.current = true; setSavingId(jobId);
+    actionLock.current = true;
+    setSavingId(jobId);
     await supabase.from("jobs").update({ status: "approved" }).eq("job_id", jobId);
-    await supabase.from("quotations").update({ quotation_status: "accepted" }).eq("job_id", jobId).in("quotation_status", ["draft", "sent"]);
-    actionLock.current = false; setSavingId(null);
+    await supabase
+      .from("quotations")
+      .update({ quotation_status: "accepted" })
+      .eq("job_id", jobId)
+      .in("quotation_status", ["draft", "sent"]);
+    actionLock.current = false;
+    setSavingId(null);
     router.refresh();
   }
 
@@ -35,21 +44,36 @@ export function QuotationQueue({ rows }: { rows: QuotationRow[] }) {
       {rows.map((row) => (
         <div
           key={row.job_id}
-          className="flex items-center justify-between border-b border-gray-100 px-4 py-3 last:border-0"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 last:border-0"
         >
           <div>
             <p className="text-sm font-medium">{row.client_name}</p>
-            <p className="text-xs text-gray-500">₱{row.quoted_value.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {row.version ? `· v${row.version}` : ""}</p>
+            <p className="text-xs text-gray-500">
+              ₱
+              {row.quoted_value.toLocaleString("en-PH", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+              })}{" "}
+              {row.version ? `· v${row.version}` : ""}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            {row.quotation_id && <a href={`/admin/quotations/${row.quotation_id}/edit`} className="rounded-md border border-cyan-600/40 bg-cyan-50 px-3 py-1.5 text-xs font-semibold text-[#087eb9]">Edit quote</a>}
-          <button
-            onClick={() => approve(row.job_id)}
-            disabled={savingId !== null}
-            className="rounded-md border border-gray-800 px-3 py-1.5 text-xs font-medium"
-          >
-            Approve
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {row.quotation_id && (
+              <AdminQuotationActions
+                quotationId={row.quotation_id}
+                defaultEmail={row.client_email ?? null}
+                editHref={`/admin/quotations/${row.quotation_id}/edit`}
+                showEdit
+                editLabel="Edit / Revise"
+              />
+            )}
+            <button
+              onClick={() => approve(row.job_id)}
+              disabled={savingId !== null}
+              className="rounded-md border border-gray-800 px-3 py-1.5 text-xs font-medium"
+            >
+              Approve
+            </button>
           </div>
         </div>
       ))}
