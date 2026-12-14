@@ -45,12 +45,12 @@ BEGIN
        OR existing_answer.chosen_option IS DISTINCT FROM p_chosen_option THEN
       RAISE EXCEPTION 'This question already has a different recorded answer';
     END IF;
-    IF coalesce(player_row.current_q_index, 0) <= (
-      SELECT count(*) FROM public.questions q
-      JOIN public.questions answered_question ON answered_question.id = p_question_id
-      WHERE q.session_id = player_row.session_id
-      AND (q.created_at, q.id) < (answered_question.created_at, answered_question.id)
-    ) THEN
+    IF coalesce(player_row.current_q_index, 0) < coalesce((
+      SELECT ordered.question_number FROM (
+        SELECT id, row_number() OVER (ORDER BY created_at ASC NULLS LAST, id ASC) AS question_number
+        FROM public.questions WHERE session_id = player_row.session_id
+      ) ordered WHERE ordered.id = p_question_id
+    ), 2147483647) THEN
       RAISE EXCEPTION 'Legacy answer and progress require administrator review';
     END IF;
     RETURN jsonb_build_object('is_correct', existing_answer.is_correct,
@@ -74,6 +74,9 @@ BEGIN
     RAISE EXCEPTION 'Question is out of sequence';
   END IF;
   SELECT * INTO STRICT question_row FROM public.questions WHERE id = p_question_id AND session_id = player_row.session_id;
+  IF question_row.correct_option IS NULL OR question_row.correct_option NOT BETWEEN 0 AND 3 THEN
+    RAISE EXCEPTION 'Question has no valid answer';
+  END IF;
   correct := p_chosen_option = question_row.correct_option;
   -- Preserve original speed bonus: min 30%, max 100%, linear over 35 seconds.
   earned := CASE WHEN correct THEN round(
