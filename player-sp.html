@@ -859,13 +859,14 @@ async function joinGame() {
   try {
     const playerToken = getPlayerToken();
     
-    const { data: existing } = await sb
+    const { data: existing, error: existingError } = await sb
       .from('players')
       .select('id')
       .eq('session_id', SESSION_ID)
       .eq('name', playerName)
       .maybeSingle();
       
+    if (existingError) throw existingError;
     if (existing) {
       showError('Name already taken in this room');
       joinBtn.disabled = false;
@@ -919,7 +920,9 @@ async function joinGame() {
     
     questions = qs || [];
     if (questions.length === 0) {
-      showError('No questions available. Please wait for admin to add questions.');
+      showError('No questions available yet. Your entry is saved; use Retry saved game after the host adds questions.');
+      myPlayer = null;
+      document.getElementById('retryResumeBtn').classList.remove('hidden');
       return;
     }
     
@@ -938,8 +941,13 @@ async function joinGame() {
     
   } catch (err) {
     console.error('Join error:', err);
-    showError('Connection error. Please try again.');
-    clearPlayerSession();
+    if (localStorage.getItem('sp_player_id') && localStorage.getItem('sp_player_token')) {
+      myPlayer = null;
+      showError('Connection interrupted. Your saved entry is preserved; retry saved game.');
+      document.getElementById('retryResumeBtn').classList.remove('hidden');
+    } else {
+      showError('Connection error. Please try again.');
+    }
   } finally {
     joinBtn.disabled = false;
     joinBtn.innerText = '🚀 Join Game';
