@@ -141,7 +141,7 @@
 
     /* ── STATS ── */
     .stats-bar {
-      display:grid; grid-template-columns:repeat(4,1fr);
+      display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
       gap:14px; margin-bottom:20px;
     }
     .stat-card {
@@ -343,6 +343,11 @@
     .cstat-num  { font-size:18px; font-weight:700; color:var(--amber); }
     .cstat-lbl  { font-size:10px; color:var(--muted); }
     .card-actions { display:flex; gap:7px; flex-wrap:wrap; }
+    .room-guidance { font-size:12px; line-height:1.5; color:var(--muted); margin:0 0 12px; }
+    .room-guidance.waiting { color:var(--amber); }
+    .room-guidance.active { color:var(--green); }
+    .direct-admin { text-decoration:none; }
+    .create-next { margin:12px 0; font-size:13px; line-height:1.5; color:var(--muted); }
 
     /* ── DROPDOWN ── */
     .dropdown { position:relative; display:inline-block; }
@@ -509,7 +514,8 @@
   <!-- STATS -->
   <div class="stats-bar">
     <div class="stat-card"><div class="stat-num" id="sTotalRooms">0</div><div class="stat-lbl">Total Rooms</div></div>
-    <div class="stat-card"><div class="stat-num" id="sActive" style="color:var(--green)">0</div><div class="stat-lbl">Active / Waiting</div></div>
+    <div class="stat-card"><div class="stat-num" id="sActive" style="color:var(--green)">0</div><div class="stat-lbl">Active Games</div></div>
+    <div class="stat-card"><div class="stat-num" id="sWaiting" style="color:var(--amber)">0</div><div class="stat-lbl">Waiting Rooms</div></div>
     <div class="stat-card"><div class="stat-num" id="sPlayers" style="color:var(--amber)">0</div><div class="stat-lbl">Total Players</div></div>
     <div class="stat-card"><div class="stat-num" id="sUpcoming" style="color:var(--purple)">0</div><div class="stat-lbl">Upcoming</div></div>
   </div>
@@ -551,9 +557,12 @@
 
     <!-- Share panel shown after creation -->
     <div id="createPanel" class="copy-panel">
-      <div class="copy-panel-title">✅ Room created! Share these links:</div>
+      <div class="copy-panel-title">✅ Room created — waiting for setup</div>
       <div class="copy-panel-code" id="cpCode"></div>
       <div class="copy-panel-mode" id="cpMode"></div>
+      <p class="create-next" id="createNext"></p>
+      <a id="createAdminLink" class="btn btn-sm btn-green direct-admin" target="_blank" rel="noopener noreferrer">🚀 Open Game Admin</a>
+      <p class="create-next">Share the Player Link with participants. Keep Admin, Host and FOH links private.</p>
       <div class="copy-grid">
         <button class="cpbtn cpbtn-player" onclick="cpCopy('player')">
           <span class="copy-flash">Copied!</span>🎮 Player Link
@@ -575,7 +584,8 @@
   <div id="tab-manage" class="tab-panel">
     <div class="filter-bar">
       <button class="filter-btn active" onclick="setFilter('all',this)">All Rooms</button>
-      <button class="filter-btn" onclick="setFilter('active',this)">🟢 Active / Waiting</button>
+      <button class="filter-btn" onclick="setFilter('active',this)">🟢 Active Games</button>
+      <button class="filter-btn" onclick="setFilter('waiting',this)">🟠 Waiting Rooms</button>
       <button class="filter-btn" onclick="setFilter('upcoming',this)">🟡 Upcoming</button>
       <button class="filter-btn" onclick="setFilter('ended',this)">🔴 Ended</button>
     </div>
@@ -1064,6 +1074,10 @@ async function createRoom() {
     document.getElementById('cpCode').textContent = code;
     document.getElementById('cpMode').innerHTML =
       `Mode: <strong>${gameType === 'final_round' ? '🎯 Final Round' : '⚡ Self-Paced'}</strong>`;
+    document.getElementById('createAdminLink').href = getAdminLink(encodeURIComponent(code), gameType, encodeURIComponent(hostToken));
+    document.getElementById('createNext').textContent = gameType === 'self_paced'
+      ? 'Next: Open Game Admin, prepare your quiz questions, then select Activate Game before players join.'
+      : 'Next: Open Game Admin to prepare and manage your Final Round.';
     document.getElementById('createPanel').classList.add('show');
     document.getElementById('cCode').value = '';
 
@@ -1147,7 +1161,8 @@ async function loadRooms() {
     }
 
     let list = rooms;
-    if (roomFilter === 'active')   list = rooms.filter(r => r.status === 'active' || r.status === 'waiting');
+    if (roomFilter === 'active')   list = rooms.filter(r => r.status === 'active');
+    if (roomFilter === 'waiting')  list = rooms.filter(r => r.status === 'waiting');
     if (roomFilter === 'upcoming') list = rooms.filter(r => r.status === 'scheduled');
     if (roomFilter === 'ended')    list = rooms.filter(r => r.status === 'ended');
     if (!list.length) {
@@ -1219,8 +1234,17 @@ function roomCardHTML(r, isScheduled) {
   const fohLink    = getFOHLink(rc, gt, ht);
 
   const activateBtn = (r.status === 'scheduled' || isScheduled)
-    ? `<button class="btn btn-sm btn-green" onclick="activateRoom('${sid}','${rc}')">▶ Activate</button>`
+    ? `<button class="btn btn-sm btn-green" onclick="activateRoom('${sid}','${rc}')">▶ Make Room Available</button>`
     : '';
+  const directAdminLink = esc(getAdminLink(encodeURIComponent(r.room_code || ''), gt, encodeURIComponent(r.host_token || '')));
+  const adminBtn = (r.status === 'waiting' || r.status === 'active')
+    ? `<a class="btn btn-sm btn-green direct-admin" href="${directAdminLink}" target="_blank" rel="noopener noreferrer">🚀 Open Game Admin</a>`
+    : '';
+  const guidance = r.status === 'waiting'
+    ? (isFinal ? 'Room created. Open Game Admin to manage the Final Round.' : 'Waiting for activation. Open Game Admin, prepare questions and select Activate Game before players can join.')
+    : r.status === 'active' ? 'Game is active.'
+    : r.status === 'scheduled' ? 'Scheduled. Make the room available to begin setup.'
+    : r.status === 'ended' ? 'Game ended.' : '';
 
   return `<div class="room-card ${cardClass}">
     <div class="card-head">
@@ -1238,7 +1262,9 @@ function roomCardHTML(r, isScheduled) {
         <div class="cstat-lbl">Players</div>
       </div>
     </div>
+    <div class="room-guidance ${r.status === 'active' ? 'active' : r.status === 'waiting' ? 'waiting' : ''}">${guidance}</div>
     <div class="card-actions">
+      ${adminBtn}
       <div class="dropdown">
         <button class="btn btn-sm btn-purple" onmouseenter="positionDropdown(this)">🔗 Share ▼</button>
         <div class="dropdown-menu">
@@ -1263,15 +1289,17 @@ function roomCardHTML(r, isScheduled) {
 ════════════════════════════════════════ */
 async function activateRoom(sessionId, roomCode) {
   const ok = await showConfirm(
-    `Activate "${roomCode}"?`,
-    'This will make the room immediately available to players.',
-    '▶️', 'Activate Now', 'btn-green'
+    `Make room "${roomCode}" available?`,
+    'This changes the room to Waiting. Self-paced games still require activation in Game Admin before players can join.',
+    '▶️', 'Make Available', 'btn-green'
   );
   if (!ok) return;
   try {
-    await sb.from('game_sessions')
-      .update({ status:'waiting', scheduled_date:null }).eq('id', sessionId);
-    toast(`✅ Room "${roomCode}" is now live!`, 'success');
+    const { data, error } = await sb.from('game_sessions')
+      .update({ status:'waiting', scheduled_date:null }).eq('id', sessionId).eq('status','scheduled').select('id').maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error('Room is no longer scheduled or could not be updated.');
+    toast(`✅ Room "${roomCode}" is now waiting. Open Game Admin to continue.`, 'success');
     await loadRooms(); await loadScheduledRooms(); refreshStats();
   } catch (err) {
     toast('Error activating room: ' + err.message, 'error');
@@ -1310,7 +1338,9 @@ async function refreshStats() {
     document.getElementById('sTotalRooms').textContent =
       rooms?.length || 0;
     document.getElementById('sActive').textContent =
-      rooms?.filter(r => r.status === 'active' || r.status === 'waiting').length || 0;
+      rooms?.filter(r => r.status === 'active').length || 0;
+    document.getElementById('sWaiting').textContent =
+      rooms?.filter(r => r.status === 'waiting').length || 0;
     document.getElementById('sPlayers').textContent =
       players?.length || 0;
     document.getElementById('sUpcoming').textContent =
