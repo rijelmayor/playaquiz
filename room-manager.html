@@ -443,13 +443,14 @@
   <div class="pw-card">
     <div class="pw-icon">🔐</div>
     <div class="pw-title">Room Manager</div>
-    <div class="pw-sub">Enter master password to continue</div>
+    <div class="pw-sub">Sign in with your authorized PlayAQuiz account. Your rooms are saved in the cloud.</div>
+    <input type="email" id="rmEmail" class="pw-input" placeholder="Email address" aria-label="Email address" autocomplete="username" style="letter-spacing:normal;text-align:left;">
     <input type="password" id="pwInput" class="pw-input" placeholder="••••••••"
            autocomplete="current-password"
            onkeypress="if(event.key==='Enter') verifyPassword()">
     <button class="btn btn-green" id="pwBtn" onclick="verifyPassword()"
             style="width:100%;justify-content:center;padding:14px;">
-      Unlock Manager →
+      Sign In →
     </button>
     <div id="pwError"  class="pw-error"></div>
     <div id="pwStatus" class="pw-status"></div>
@@ -479,7 +480,7 @@
   <div class="dialog-card">
     <div class="dialog-icon">🚪</div>
     <div class="dialog-title">Log out?</div>
-    <div class="dialog-msg">You'll need the master password to access the manager again.</div>
+    <div class="dialog-msg">Sign in with your PlayAQuiz account to access your saved rooms again.</div>
     <div class="dialog-btns">
       <button class="btn btn-ghost" onclick="closeLogout()" style="flex:1;justify-content:center;">Cancel</button>
       <button class="btn btn-red"   onclick="doLogout()"    style="flex:1;justify-content:center;">Yes, Logout</button>
@@ -629,45 +630,17 @@
   <div id="tab-settings" class="tab-panel">
 
     <div class="settings-section">
-      <div class="settings-title">🔑 Change Master Password</div>
-      <p style="font-size:13px;color:var(--muted);margin-bottom:18px;line-height:1.6;">
-        The master password is stored in your Supabase <code style="background:rgba(255,255,255,0.08);padding:2px 6px;border-radius:4px;">app_settings</code> table
-        under the key <code style="background:rgba(255,255,255,0.08);padding:2px 6px;border-radius:4px;">master_password</code>.
-        Changing it here updates the database immediately — no code changes needed.
-      </p>
+      <div class="settings-title">Account &amp; cloud access</div>
+      <p id="rmAccountLabel" style="font-size:14px;line-height:1.6;overflow-wrap:anywhere;"></p>
+      <p style="font-size:13px;color:var(--muted);line-height:1.6;">Your account works on another laptop. Use the same authorized email and password to open your cloud-saved rooms. You can change your own account password below.</p>
       <div class="field-row" style="max-width:600px;">
-        <div class="field">
-          <label>Current Password</label>
-          <input type="password" id="pwCurrent" placeholder="Current password" autocomplete="current-password">
-        </div>
-        <div class="field">
-          <label>New Password</label>
-          <input type="password" id="pwNew" placeholder="New password (min 6 chars)" autocomplete="new-password">
-        </div>
-        <div class="field">
-          <label>Confirm New Password</label>
-          <input type="password" id="pwConfirm" placeholder="Repeat new password" autocomplete="new-password">
-        </div>
+        <div class="field"><label for="rmCurrentPassword">Current password</label><input id="rmCurrentPassword" type="password" autocomplete="current-password"></div>
+        <div class="field"><label for="rmNewPassword">New password</label><input id="rmNewPassword" type="password" autocomplete="new-password" minlength="12"></div>
+        <div class="field"><label for="rmConfirmPassword">Confirm new password</label><input id="rmConfirmPassword" type="password" autocomplete="new-password" minlength="12"></div>
       </div>
-      <div class="btn-row">
-        <button class="btn btn-blue" id="changePwBtn" onclick="changePassword()">🔑 Update Password</button>
-      </div>
-      <div id="pwChangeMsg" style="margin-top:12px;font-size:13px;min-height:18px;"></div>
-    </div>
-
-    <div class="settings-section">
-      <div class="settings-title">📋 SQL Setup Reference</div>
-      <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">
-        If you haven't created the <code style="background:rgba(255,255,255,0.08);padding:2px 6px;border-radius:4px;">app_settings</code> table yet, run this once in Supabase:
-      </p>
-      <pre style="background:#06080f;border:1px solid #2d3b52;border-radius:12px;padding:16px;font-size:12px;color:#93c5fd;overflow-x:auto;line-height:1.7;">CREATE TABLE IF NOT EXISTS app_settings (
-  key        TEXT PRIMARY KEY,
-  value      TEXT NOT NULL,
-  updated_at TIMESTAMPTZ DEFAULT now()
-);
-INSERT INTO app_settings (key, value)
-  VALUES ('master_password', 'admin123')
-  ON CONFLICT (key) DO NOTHING;</pre>
+      <div class="btn-row"><button class="btn btn-blue" id="rmUpdatePasswordBtn" onclick="changeAccountPassword()">Update my password</button></div>
+      <p id="rmPasswordStatus" role="status" aria-live="polite" style="margin:12px 0;font-size:13px;"></p>
+      <a class="btn btn-blue" href="./index.html">Open Control Nexus</a>
     </div>
 
   </div>
@@ -732,153 +705,118 @@ function resolveDlg(val) {
 ════════════════════════════════════════ */
 function openLogout()  { document.getElementById('logoutDlg').classList.remove('hidden'); }
 function closeLogout() { document.getElementById('logoutDlg').classList.add('hidden'); }
-function doLogout() {
-  ['rm_auth','rm_auth_ts'].forEach(k => localStorage.removeItem(k));
-  sessionStorage.clear(); isAuthed = false;
-  toast('🔐 Logged out.', 'info');
-  setTimeout(() => location.reload(), 600);
+async function doLogout() {
+  const { error } = await sb.auth.signOut();
+  if (error) { toast('Sign-out failed. Please retry.', 'error'); return; }
+  location.reload();
 }
 
-/* ════════════════════════════════════════
-   AUTH — password stored in app_settings table
-   Falls back to admin_settings SHA-256 if needed
-════════════════════════════════════════ */
-async function sha256(str) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+let managerInitialized = false;
+let authCheckSequence = 0;
+function managerAllowed(user) {
+  return Boolean(user && !user.is_anonymous &&
+    ['admin', 'manager'].includes(user.app_metadata?.playaquiz_role));
 }
-
-async function verifyPasswordWithDB(input) {
-  // PRIMARY: app_settings plain-text (editable from Settings tab)
+function hideManager(message = '') {
+  isAuthed = false;
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('pwOverlay').style.display = '';
+  document.getElementById('pwError').textContent = message;
+}
+async function checkExistingAuth() {
+  const sequence = ++authCheckSequence;
+  // Legacy browser flags are no longer accepted as authentication.
+  try { ['rm_auth','rm_auth_ts'].forEach(k => localStorage.removeItem(k)); } catch (_) {}
   try {
-    const { data, error } = await sb
-      .from('app_settings').select('value')
-      .eq('key','master_password').maybeSingle();
-
-    if (!error && data) {
-      if (data.value === input) return { ok: true };
-      // Don't fall through — table exists, password just wrong
-      // BUT still try admin_settings as secondary (legacy support)
+    const { data, error } = await sb.auth.getUser();
+    if (sequence !== authCheckSequence) return false;
+    if (error || !data?.user) { hideManager(); return false; }
+    if (!managerAllowed(data.user)) {
+      hideManager('This account is not authorized to manage PlayAQuiz rooms.');
+      return false;
     }
-    // Table missing (42P01) — auto-bootstrap
-    if (error?.code === '42P01') {
-      await sb.from('app_settings').upsert(
-        { key:'master_password', value:'admin123', updated_at:new Date().toISOString() },
-        { onConflict:'key' }
-      );
-      if (input === 'admin123') return { ok: true };
-      return { ok: false, err: 'Incorrect password.' };
-    }
-  } catch(_) {}
-
-  // FALLBACK: admin_settings SHA-256 (legacy)
-  try {
-    const { data } = await sb
-      .from('admin_settings').select('admin_password_hash').maybeSingle();
-    if (data) {
-      const h = await sha256(input);
-      if (h === data.admin_password_hash) return { ok: true };
-    }
-  } catch(_) {}
-
-  return { ok: false, err: 'Incorrect password.' };
+    isAuthed = true;
+    document.getElementById('pwError').textContent = '';
+    document.getElementById('rmAccountLabel').textContent = data.user.email || 'Authorized account';
+    document.getElementById('pwOverlay').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    if (!managerInitialized) { managerInitialized = true; initApp(); }
+    else { loadRooms(); loadScheduledRooms(); refreshStats(); }
+    return true;
+  } catch (_) {
+    if (sequence === authCheckSequence) hideManager('Could not verify your account. Check your connection and sign in again.');
+    return false;
+  }
 }
 
 async function verifyPassword() {
-  const input  = document.getElementById('pwInput').value;
-  const errEl  = document.getElementById('pwError');
-  const stsEl  = document.getElementById('pwStatus');
-  const btn    = document.getElementById('pwBtn');
-  errEl.textContent = '';
-  if (!input) { errEl.textContent = 'Please enter the password.'; return; }
-  btn.disabled = true; btn.textContent = 'Verifying…';
-  stsEl.textContent = 'Checking credentials…';
-
-  const res = await verifyPasswordWithDB(input);
-  stsEl.textContent = '';
-  btn.disabled = false; btn.textContent = 'Unlock Manager →';
-
-  if (res.ok) {
-    isAuthed = true;
-    localStorage.setItem('rm_auth', 'true');
-    localStorage.setItem('rm_auth_ts', Date.now().toString());
-    document.getElementById('pwOverlay').style.display = 'none';
-    document.getElementById('app').style.display = 'block';
-    initApp();
-  } else {
-    errEl.textContent = res.err || 'Incorrect password.';
-    setTimeout(() => errEl.textContent = '', 3500);
-  }
-}
-
-function checkExistingAuth() {
-  const ts = localStorage.getItem('rm_auth_ts');
-  if (localStorage.getItem('rm_auth') === 'true' && ts) {
-    if ((Date.now() - parseInt(ts)) / 3600000 < 24) {
-      isAuthed = true;
-      document.getElementById('pwOverlay').style.display = 'none';
-      document.getElementById('app').style.display = 'block';
-      initApp(); return;
-    }
-    ['rm_auth','rm_auth_ts'].forEach(k => localStorage.removeItem(k));
-  }
-}
-
-/* ════════════════════════════════════════
-   CHANGE PASSWORD (Settings tab)
-   Updates app_settings table directly
-════════════════════════════════════════ */
-async function changePassword() {
-  const current  = document.getElementById('pwCurrent').value;
-  const newPw    = document.getElementById('pwNew').value;
-  const confirm  = document.getElementById('pwConfirm').value;
-  const msgEl    = document.getElementById('pwChangeMsg');
-  const btn      = document.getElementById('changePwBtn');
-
-  msgEl.textContent = ''; msgEl.style.color = '';
-
-  if (!current || !newPw || !confirm) {
-    msgEl.style.color = 'var(--red)';
-    msgEl.textContent = 'Please fill in all three fields.'; return;
-  }
-  if (newPw.length < 6) {
-    msgEl.style.color = 'var(--red)';
-    msgEl.textContent = 'New password must be at least 6 characters.'; return;
-  }
-  if (newPw !== confirm) {
-    msgEl.style.color = 'var(--red)';
-    msgEl.textContent = 'New passwords do not match.'; return;
-  }
-
-  btn.disabled = true; btn.textContent = 'Verifying…';
-  const check = await verifyPasswordWithDB(current);
-  if (!check.ok) {
-    msgEl.style.color = 'var(--red)';
-    msgEl.textContent = 'Current password is incorrect.';
-    btn.disabled = false; btn.textContent = '🔑 Update Password'; return;
-  }
-
-  btn.textContent = 'Saving…';
+  const email = document.getElementById('rmEmail').value.trim();
+  const password = document.getElementById('pwInput').value;
+  const errorEl = document.getElementById('pwError');
+  const statusEl = document.getElementById('pwStatus');
+  const btn = document.getElementById('pwBtn');
+  if (btn.disabled) return;
+  errorEl.textContent = '';
+  if (!email || !password) { errorEl.textContent = 'Enter your email and password.'; return; }
+  btn.disabled = true;
+  btn.textContent = 'Signing in…';
+  statusEl.textContent = 'Verifying your account…';
   try {
-    const { error } = await sb.from('app_settings')
-      .upsert({ key:'master_password', value:newPw, updated_at:new Date().toISOString() },
-               { onConflict:'key' });
-    if (error) throw error;
-    msgEl.style.color = 'var(--green)';
-    msgEl.textContent = '✅ Password updated successfully! Use the new password next time you log in.';
-    ['pwCurrent','pwNew','pwConfirm'].forEach(id => document.getElementById(id).value = '');
-    toast('🔑 Master password updated.', 'success');
-  } catch (err) {
-    msgEl.style.color = 'var(--red)';
-    msgEl.textContent = 'Error: ' + err.message;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) { hideManager('Sign-in failed. Check your credentials or try again.'); return; }
+    await checkExistingAuth();
+  } catch (_) {
+    hideManager('Connection unavailable. Please retry.');
   } finally {
-    btn.disabled = false; btn.textContent = '🔑 Update Password';
+    document.getElementById('pwInput').value = '';
+    statusEl.textContent = '';
+    btn.disabled = false;
+    btn.textContent = 'Sign In →';
   }
 }
 
-/* ════════════════════════════════════════
-   INIT
-════════════════════════════════════════ */
+async function changeAccountPassword() {
+  if (!isAuthed) return;
+  const current = document.getElementById('rmCurrentPassword');
+  const next = document.getElementById('rmNewPassword');
+  const confirm = document.getElementById('rmConfirmPassword');
+  const status = document.getElementById('rmPasswordStatus');
+  const button = document.getElementById('rmUpdatePasswordBtn');
+  if (button.disabled) return;
+  if (!current.value || next.value.length < 12 || next.value !== confirm.value || current.value === next.value) {
+    status.textContent = 'Enter the current password and a different, matching new password of at least 12 characters.';
+    return;
+  }
+  button.disabled = true;
+  status.textContent = 'Verifying your account…';
+  try {
+    const { data, error } = await sb.auth.getUser();
+    if (error || !managerAllowed(data?.user) || !data.user.email) throw new Error('Sign in again before changing your password.');
+    const { data: verified, error: verifyError } = await sb.auth.signInWithPassword({ email: data.user.email, password: current.value });
+    if (verifyError || verified?.user?.id !== data.user.id || !managerAllowed(verified.user)) throw new Error('Current password could not be verified.');
+    status.textContent = 'Saving password…';
+    const { error: updateError } = await sb.auth.updateUser({ password: next.value });
+    if (updateError) throw new Error('Password update failed. Please retry or use account recovery.');
+    status.textContent = 'Password updated. Use the new password on your other devices.';
+  } catch (err) {
+    status.textContent = err.message || 'Unable to update password.';
+  } finally {
+    current.value = next.value = confirm.value = '';
+    button.disabled = false;
+  }
+}
+
+// UI gate only: database and Realtime authorization must also be enforced
+// before this staged change is promoted.
+sb.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT') {
+    ++authCheckSequence;
+    hideManager();
+  } else if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+    setTimeout(() => checkExistingAuth(), 0);
+  }
+});
+
 function initApp() {
   showTimezone();
   pollConn();
@@ -920,6 +858,7 @@ function fmtDateFull(d) {
    CONNECTION
 ════════════════════════════════════════ */
 async function pollConn() {
+  if (!isAuthed) return;
   const dot = document.getElementById('connDot');
   const txt = document.getElementById('connText');
   try {
@@ -992,8 +931,12 @@ function getFOHLink(roomCode, gameType, hostToken) {
    COPY TO CLIPBOARD
 ════════════════════════════════════════ */
 async function copyToClipboard(text) {
-  try { await navigator.clipboard.writeText(text); } catch(_) {}
-  toast('📋 Link copied to clipboard!', 'success');
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('📋 Link copied to clipboard!', 'success');
+  } catch (_) {
+    toast('Could not copy automatically. Select and copy the link manually.', 'error');
+  }
 }
 
 /* ════════════════════════════════════════
@@ -1035,6 +978,7 @@ function positionDropdown(triggerBtn) {
    CREATE ROOM
 ════════════════════════════════════════ */
 async function createRoom() {
+  if (!isAuthed) return;
   let code   = document.getElementById('cCode').value.trim().toUpperCase();
   const title    = document.getElementById('cTitle').value.trim() || 'Quiz Game';
   const gameType = document.getElementById('cMode').value;
@@ -1082,6 +1026,7 @@ async function createRoom() {
    SCHEDULE ROOM
 ════════════════════════════════════════ */
 async function scheduleRoom() {
+  if (!isAuthed) return;
   const code     = document.getElementById('sCode').value.trim().toUpperCase();
   const title    = document.getElementById('sTitle').value.trim() || 'Scheduled Quiz';
   const gameType = document.getElementById('sMode').value;
@@ -1131,6 +1076,7 @@ async function scheduleRoom() {
    LOAD ROOMS (Manage tab)
 ════════════════════════════════════════ */
 async function loadRooms() {
+  if (!isAuthed) return;
   const grid = document.getElementById('roomsGrid');
   try {
     let q = sb.from('game_sessions').select('*')
@@ -1173,6 +1119,7 @@ async function loadRooms() {
    LOAD SCHEDULED ROOMS
 ════════════════════════════════════════ */
 async function loadScheduledRooms() {
+  if (!isAuthed) return;
   const grid = document.getElementById('scheduledGrid');
   try {
     const { data: rooms, error } = await sb.from('game_sessions')
@@ -1262,6 +1209,7 @@ function roomCardHTML(r, isScheduled) {
    ACTIVATE ROOM
 ════════════════════════════════════════ */
 async function activateRoom(sessionId, roomCode) {
+  if (!isAuthed) return;
   const ok = await showConfirm(
     `Activate "${roomCode}"?`,
     'This will make the room immediately available to players.',
@@ -1282,6 +1230,7 @@ async function activateRoom(sessionId, roomCode) {
    DELETE ROOM
 ════════════════════════════════════════ */
 async function deleteRoom(sessionId, roomCode) {
+  if (!isAuthed) return;
   const ok = await showConfirm(
     `Delete "${roomCode}"?`,
     'This permanently removes the room and ALL associated data — players, answers, questions, and categories. This cannot be undone.',
@@ -1304,6 +1253,7 @@ async function deleteRoom(sessionId, roomCode) {
    STATS
 ════════════════════════════════════════ */
 async function refreshStats() {
+  if (!isAuthed) return;
   try {
     const { data: rooms }   = await sb.from('game_sessions').select('status');
     const { data: players } = await sb.from('players').select('session_id');
@@ -1351,7 +1301,7 @@ function esc(s) {
 checkExistingAuth();
 
 Object.assign(window, {
-  verifyPassword, changePassword,
+  verifyPassword, changeAccountPassword,
   switchTab, createRoom, scheduleRoom,
   genCode, cpCopy, copyToClipboard,
   positionDropdown, setFilter, onDateFilter, clearDateFilter,

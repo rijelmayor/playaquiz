@@ -225,8 +225,9 @@
     <div style="font-size: 48px; margin-bottom: 16px;">🔐</div>
     <div style="font-size: 24px; font-weight: 700; margin-bottom: 8px;">Verify Room Access</div>
     <div style="font-size: 14px; color: #6b7a99; margin-bottom: 24px;">Enter the room code to access this admin panel</div>
-    <input type="text" id="verifyRoomCode" placeholder="Room Code" style="text-align: center; font-size: 24px; letter-spacing: 4px; margin-bottom: 16px;">
-    <button class="btn" onclick="verifyAndLoad()">Verify & Continue</button>
+    <p style="font-size:13px;line-height:1.5;margin:0 0 12px;opacity:.8;">Use the same room code on another laptop to load your saved game settings.</p>
+      <input type="text" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false" id="verifyRoomCode" placeholder="Room Code" style="text-align: center; font-size: 24px; letter-spacing: 4px; margin-bottom: 16px;">
+    <button class="btn" id="verifyRoomBtn" onclick="verifyAndLoad()">Verify & Continue</button>
     <div id="verifyError" style="color: #ef4444; margin-top: 16px; font-size: 13px;"></div>
   </div>
 </div>
@@ -497,33 +498,55 @@ const urlParams = new URLSearchParams(window.location.search);
 const sessionFromUrl = urlParams.get('session');
 const roomFromUrl = urlParams.get('room');
 
-if (sessionFromUrl && roomFromUrl) {
-  SESSION_ID = sessionFromUrl;
-  ROOM_CODE = roomFromUrl;
-  document.getElementById('verificationOverlay').classList.add('hidden');
-  document.getElementById('mainContent').classList.remove('hidden');
-  document.getElementById('roomCode').innerText = ROOM_CODE;
-  init();
-} else if (roomFromUrl && !sessionFromUrl) {
-  document.getElementById('verifyRoomCode').value = roomFromUrl;
-}
+let roomVerificationInFlight = false;
+document.addEventListener('DOMContentLoaded', () => {
+  const input = document.getElementById('verifyRoomCode');
+  if (roomFromUrl) input.value = roomFromUrl;
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); verifyAndLoad(); }
+  });
+  if (sessionFromUrl && roomFromUrl) verifyAndLoad(sessionFromUrl);
+});
 
-async function verifyAndLoad() {
+async function verifyAndLoad(expectedSessionId = null) {
+  if (roomVerificationInFlight || SESSION_ID) return;
   const code = document.getElementById('verifyRoomCode').value.trim().toUpperCase();
   if (!code) { showVerifyError('Enter room code'); return; }
-  const { data: session, error } = await sb
-    .from('game_sessions')
-    .select('id, room_code, status')
-    .eq('room_code', code)
-    .eq('type', 'self_paced')
-    .maybeSingle();
-  if (error || !session) { showVerifyError('Room not found or invalid code'); return; }
-  SESSION_ID = session.id;
-  ROOM_CODE = session.room_code;
-  document.getElementById('verificationOverlay').classList.add('hidden');
-  document.getElementById('mainContent').classList.remove('hidden');
-  document.getElementById('roomCode').innerText = ROOM_CODE;
-  init();
+  const button = document.getElementById('verifyRoomBtn');
+  roomVerificationInFlight = true;
+  button.disabled = true;
+  button.textContent = 'Checking room…';
+  try {
+    const { data: session, error } = await sb
+      .from('game_sessions')
+      .select('id, room_code, status')
+      .eq('room_code', code)
+      .eq('type', 'self_paced')
+      .maybeSingle();
+    if (error) { showVerifyError('Could not verify the room. Check your connection and retry.'); return; }
+    if (!session || (expectedSessionId && session.id !== expectedSessionId)) {
+      showVerifyError('Room not found or shared link does not match. Check your room code.'); return;
+    }
+    SESSION_ID = session.id;
+    ROOM_CODE = session.room_code;
+    document.getElementById('verificationOverlay').classList.add('hidden');
+    document.getElementById('mainContent').classList.remove('hidden');
+    document.getElementById('roomCode').innerText = ROOM_CODE;
+    await init();
+  } catch (err) {
+    if (SESSION_ID) {
+      showVerifyError('Unable to finish loading. Refresh this page and try again.');
+      document.getElementById('verificationOverlay').classList.remove('hidden');
+      document.getElementById('mainContent').classList.add('hidden');
+      if (connectionCheckInterval) clearInterval(connectionCheckInterval);
+    } else {
+      showVerifyError('Connection unavailable. Please try again.');
+    }
+  } finally {
+    roomVerificationInFlight = false;
+    button.disabled = Boolean(SESSION_ID);
+    button.textContent = 'Verify & Continue';
+  }
 }
 
 function showVerifyError(msg) {
@@ -546,8 +569,8 @@ async function checkConnection() {
   const dot = document.getElementById('connDot');
   const text = document.getElementById('connText');
   try {
-    const { error } = await sb.from('game_sessions').select('id').eq('id', SESSION_ID).maybeSingle();
-    if (!error) {
+    const { data, error } = await sb.from('game_sessions').select('id').eq('id', SESSION_ID).maybeSingle();
+    if (!error && data) {
       dot.classList.add('connected');
       dot.classList.remove('reconnecting');
       text.innerText = 'Connected';
