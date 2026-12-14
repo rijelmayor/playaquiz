@@ -632,7 +632,14 @@
     <div class="settings-section">
       <div class="settings-title">Account &amp; cloud access</div>
       <p id="rmAccountLabel" style="font-size:14px;line-height:1.6;overflow-wrap:anywhere;"></p>
-      <p style="font-size:13px;color:var(--muted);line-height:1.6;">Your account works on another laptop. Use the same authorized email and password to open your cloud-saved rooms. Change or reset your account password through the Control Nexus.</p>
+      <p style="font-size:13px;color:var(--muted);line-height:1.6;">Your account works on another laptop. Use the same authorized email and password to open your cloud-saved rooms. You can change your own account password below.</p>
+      <div class="field-row" style="max-width:600px;">
+        <div class="field"><label for="rmCurrentPassword">Current password</label><input id="rmCurrentPassword" type="password" autocomplete="current-password"></div>
+        <div class="field"><label for="rmNewPassword">New password</label><input id="rmNewPassword" type="password" autocomplete="new-password" minlength="12"></div>
+        <div class="field"><label for="rmConfirmPassword">Confirm new password</label><input id="rmConfirmPassword" type="password" autocomplete="new-password" minlength="12"></div>
+      </div>
+      <div class="btn-row"><button class="btn btn-blue" id="rmUpdatePasswordBtn" onclick="changeAccountPassword()">Update my password</button></div>
+      <p id="rmPasswordStatus" role="status" aria-live="polite" style="margin:12px 0;font-size:13px;"></p>
       <a class="btn btn-blue" href="./index.html">Open Control Nexus</a>
     </div>
 
@@ -765,6 +772,37 @@ async function verifyPassword() {
     statusEl.textContent = '';
     btn.disabled = false;
     btn.textContent = 'Sign In →';
+  }
+}
+
+async function changeAccountPassword() {
+  if (!isAuthed) return;
+  const current = document.getElementById('rmCurrentPassword');
+  const next = document.getElementById('rmNewPassword');
+  const confirm = document.getElementById('rmConfirmPassword');
+  const status = document.getElementById('rmPasswordStatus');
+  const button = document.getElementById('rmUpdatePasswordBtn');
+  if (button.disabled) return;
+  if (!current.value || next.value.length < 12 || next.value !== confirm.value || current.value === next.value) {
+    status.textContent = 'Enter the current password and a different, matching new password of at least 12 characters.';
+    return;
+  }
+  button.disabled = true;
+  status.textContent = 'Verifying your account…';
+  try {
+    const { data, error } = await sb.auth.getUser();
+    if (error || !managerAllowed(data?.user) || !data.user.email) throw new Error('Sign in again before changing your password.');
+    const { data: verified, error: verifyError } = await sb.auth.signInWithPassword({ email: data.user.email, password: current.value });
+    if (verifyError || verified?.user?.id !== data.user.id || !managerAllowed(verified.user)) throw new Error('Current password could not be verified.');
+    status.textContent = 'Saving password…';
+    const { error: updateError } = await sb.auth.updateUser({ password: next.value });
+    if (updateError) throw new Error('Password update failed. Please retry or use account recovery.');
+    status.textContent = 'Password updated. Use the new password on your other devices.';
+  } catch (err) {
+    status.textContent = err.message || 'Unable to update password.';
+  } finally {
+    current.value = next.value = confirm.value = '';
+    button.disabled = false;
   }
 }
 
@@ -1263,7 +1301,7 @@ function esc(s) {
 checkExistingAuth();
 
 Object.assign(window, {
-  verifyPassword,
+  verifyPassword, changeAccountPassword,
   switchTab, createRoom, scheduleRoom,
   genCode, cpCopy, copyToClipboard,
   positionDropdown, setFilter, onDateFilter, clearDateFilter,
