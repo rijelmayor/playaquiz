@@ -976,6 +976,8 @@
     <div class="logo">⚡ PLAY<span style="color:var(--gold)">A</span>QUIZ ⚡</div>
     <div style="display:flex; align-items:center; gap:15px;">
       <button class="audio-control" id="bgmToggleBtn" onclick="toggleBackgroundMusic()">🎵 BGM</button>
+      <button class="audio-control" id="audioTestBtn" type="button">🔊 Test audio</button>
+      <span id="audioStatus" role="status" aria-live="polite" style="font-size:11px;">Tap Test audio to enable sound</span>
       <div class="conn-badge" id="fohConnBadge">⏳ Connecting</div>
       <div class="room-display" id="roomDisplay">——</div>
     </div>
@@ -1081,6 +1083,25 @@ let buzzerOpenVisible = false;
 let bgmAudio = null, bgmEnabled = true;
 let sfxCorrect = null, sfxWrong = null, sfxStartQ = null, sfxWinner = null, sfxBuzz = null;
 let tickTockCtx = null, tickTockInterval = null;
+let sharedAudioCtx = null;
+function audioStatus(message) { const el=document.getElementById('audioStatus'); if(el) el.textContent=message; }
+function getSharedAudioContext() {
+  const Constructor=window.AudioContext||window.webkitAudioContext;
+  if(!Constructor) throw new Error('Web Audio not supported');
+  if(!sharedAudioCtx||sharedAudioCtx.state==='closed') sharedAudioCtx=new Constructor();
+  return sharedAudioCtx;
+}
+async function enableAudioContext() {
+  const ctx=getSharedAudioContext();
+  if(ctx.state!=='running') await ctx.resume();
+  if(ctx.state!=='running') throw new Error('Audio context not running');
+  return ctx;
+}
+function runningAudioContext() {
+  const ctx=getSharedAudioContext();
+  if(ctx.state!=='running') { audioStatus('Sound locked — tap Test audio'); return null; }
+  return ctx;
+}
 let overlayTimer = null;
 let fohTimerInterval = null;
 let roomCodeOverlayTimer = null;
@@ -1099,8 +1120,8 @@ function toast(msg) {
 
 function playBeep(freq, type, duration) {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if(ctx.state === 'suspended') ctx.resume();
+    const ctx = runningAudioContext();
+    if(!ctx) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type; osc.frequency.value = freq;
@@ -1130,7 +1151,7 @@ function duckBGM(durationMs) {
     bgmDuckTimer = null;
   }, durationMs);
 }
-function playBackgroundMusic() { if(bgmAudio && bgmEnabled) bgmAudio.play().catch(()=>{}); }
+function playBackgroundMusic() { if(bgmAudio && bgmEnabled) return bgmAudio.play().then(()=>{document.getElementById('bgmToggleBtn').textContent='🔊 BGM';}).catch(()=>{audioStatus('BGM could not play — check audio or tap BGM');document.getElementById('bgmToggleBtn').textContent='🎵 Retry BGM';}); }
 function stopBackgroundMusic() { if(bgmAudio) { bgmAudio.pause(); bgmAudio.currentTime = 0; } }
 function toggleBackgroundMusic() {
   if(!bgmAudio) initBackgroundMusic();
@@ -1139,7 +1160,7 @@ function toggleBackgroundMusic() {
   // one-time global unlock gesture (see init()).
   [sfxCorrect, sfxWrong, sfxStartQ, sfxWinner, sfxBuzz].forEach(unlockAudioElement);
   const btn = document.getElementById('bgmToggleBtn');
-  if(bgmAudio.paused) { bgmAudio.volume = 0.07; bgmAudio.play().catch(()=>{}); bgmEnabled = true; btn.innerHTML = '🔊 BGM'; }
+  if(bgmAudio.paused) { bgmAudio.volume = 0.07; bgmEnabled = true; void playBackgroundMusic(); }
   else { bgmAudio.pause(); bgmEnabled = false; btn.innerHTML = '🔇 BGM'; }
 }
 
@@ -1153,15 +1174,16 @@ function initSFX() {
 
 function playSFX(sfx) {
   if(!sfx) return;
-  try { sfx.currentTime = 0; sfx.play().catch(()=>{}); } catch(e) {}
+  const fail = () => { audioStatus('Sound file failed — using tone; tap Test audio if silent'); playBeep(sfx===sfxWrong?180:sfx===sfxBuzz?440:880,'sine',0.3); };
+  try { sfx.currentTime = 0; sfx.play().catch(fail); } catch(e) { fail(); }
   duckBGM(sfx === sfxWrong ? 2500 : sfx === sfxCorrect ? 3000 : sfx === sfxWinner ? 5000 : 2000);
 }
 
 /* Synthesized loud wrong buzzer — layered on top of wrong.mp3 for impact */
 function playWrongBuzzer() {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume();
+    const ctx = runningAudioContext();
+    if(!ctx) return;
     const now = ctx.currentTime;
 
     // Low harsh descending buzz
@@ -1203,7 +1225,8 @@ function playWrongBuzzer() {
 function playTickTock(totalSeconds) {
   stopTickTock();
   try {
-    tickTockCtx = new (window.AudioContext || window.webkitAudioContext)();
+    tickTockCtx = runningAudioContext();
+    if(!tickTockCtx) return;
   } catch(e) { return; }
 
   function tick(isAccent) {
@@ -1230,7 +1253,7 @@ function playTickTock(totalSeconds) {
 
 function stopTickTock() {
   if(tickTockInterval) { clearInterval(tickTockInterval); tickTockInterval = null; }
-  if(tickTockCtx) { try { tickTockCtx.close(); } catch(e) {} tickTockCtx = null; }
+  tickTockCtx = null; // Shared audio context remains available for later game events.
 }
 
 function showScreen(id) {
@@ -1826,15 +1849,20 @@ function init() {
   initBackgroundMusic();
   initSFX();
   const unlockAll = () => {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if(ctx.state === 'suspended') ctx.resume();
-    if(bgmAudio && bgmAudio.paused && bgmEnabled) bgmAudio.play().catch(()=>{});
+    void enableAudioContext().then(()=>audioStatus('Audio enabled — use Test audio to hear a tone')).catch(()=>audioStatus('Audio blocked — tap Test audio'));
+    if(bgmAudio && bgmAudio.paused && bgmEnabled) void playBackgroundMusic();
     [sfxCorrect, sfxWrong, sfxStartQ, sfxWinner, sfxBuzz].forEach(unlockAudioElement);
     document.body.removeEventListener('click', unlockAll);
     document.body.removeEventListener('touchstart', unlockAll);
   };
   document.body.addEventListener('click', unlockAll);
   document.body.addEventListener('touchstart', unlockAll);
+  document.getElementById('audioTestBtn').addEventListener('click', async event => {
+    event.stopPropagation();
+    [sfxCorrect,sfxWrong,sfxStartQ,sfxWinner,sfxBuzz].forEach(unlockAudioElement);
+    try { await enableAudioContext(); playBeep(880,'sine',0.35); audioStatus('Test tone triggered — confirm you can hear it'); }
+    catch(_) { audioStatus('Audio could not start — tap to retry'); }
+  });
 }
 
 init();
