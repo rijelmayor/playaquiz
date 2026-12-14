@@ -450,7 +450,8 @@
       <div style="font-size: 12px; color: rgba(255,255,255,0.5); margin: 16px 0 8px; text-align: left;">Choose Avatar</div>
       <div class="avatar-grid" id="avatarGrid"></div>
       <button class="btn" id="joinBtn" onclick="joinGame()">🚀 Join Game</button>
-      <div id="joinError" class="error-msg"></div>
+      <div id="joinError" class="error-msg" role="status" aria-live="polite"></div>
+      <button class="btn hidden" id="retryResumeBtn" onclick="autoRejoin()">Retry saved game</button>
       <div class="timezone-badge" id="timezoneDisplay"></div>
     </div>
   </div>
@@ -515,6 +516,8 @@
       <div class="question-text" id="questionText">Loading...</div>
       <div class="options-list" id="optionsList"></div>
       <div id="feedback" class="hidden"></div>
+      <div id="saveStatus" role="status" aria-live="polite" style="font-size:13px;padding:8px 0;text-align:center;"></div>
+      <button class="next-btn hidden" id="retrySaveBtn" onclick="savePendingAnswer()">Retry save</button>
       <button class="next-btn hidden" id="nextBtn" onclick="loadNextQuestion()">Next Question →</button>
     </div>
   </div>
@@ -587,6 +590,8 @@ let reconnectAttempts = 0;
 let realtimeChannel = null;
 let quizStarted = false;
 let ROOM_CODE = null;
+let pendingAnswer = null, saveInFlight = false, resumeInFlight = false, verifiedNextIndex = null;
+window.addEventListener('beforeunload', event => { if (pendingAnswer) { event.preventDefault(); event.returnValue = ''; } });
 
 // Completion settings (loaded from admin via completion_settings table)
 let completionSettings = {
@@ -691,10 +696,7 @@ function updatePrizeOverlay() {
 function getPlayerToken() {
     let token = localStorage.getItem('sp_player_token');
     if (!token) {
-        token = 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-            var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
-            return v.toString(16);
-        });
+        token = crypto.randomUUID();
         localStorage.setItem('sp_player_token', token);
     }
     return token;
@@ -813,6 +815,11 @@ async function checkConnection() {
 }
 
 async function joinGame() {
+  if (resumeInFlight || myPlayer) return;
+  if (localStorage.getItem('sp_player_id') && localStorage.getItem('sp_player_token')) {
+    showError('Try recovering your saved game first. Ask your host before creating a new entry.');
+    document.getElementById('retryResumeBtn').classList.remove('hidden'); return;
+  }
   const roomCode = document.getElementById('roomInput').value.trim().toUpperCase();
   const playerName = document.getElementById('nameInput').value.trim();
   const joinBtn = document.getElementById('joinBtn');
@@ -906,7 +913,7 @@ async function joinGame() {
       .from('questions')
       .select('*')
       .eq('session_id', SESSION_ID)
-      .order('created_at');
+      .order('created_at').order('id');
       
     if (qError) throw qError;
     
@@ -948,7 +955,7 @@ async function startQuiz() {
   quizStarted = true;
   document.getElementById('startScreen').classList.add('hidden');
   document.getElementById('quizScreen').classList.remove('hidden');
-  document.getElementById('scoreDisplay').innerHTML = `0 ${completionSettings.scoreLabel || 'pts'}`;
+  document.getElementById('scoreDisplay').textContent = score + ' ' + (completionSettings.scoreLabel || 'pts');
   const savedIndex = myPlayer?.current_q_index || 0;
   loadQuestion(savedIndex);
 }
@@ -960,6 +967,9 @@ async function loadQuestion(index) {
   }
   currentIndex = index;
   answered = false;
+  pendingAnswer = null; verifiedNextIndex = null;
+  document.getElementById('saveStatus').textContent = '';
+  document.getElementById('retrySaveBtn').classList.add('hidden');
   if (timerInterval) clearInterval(timerInterval);
   const q = questions[index];
   document.getElementById('questionText').innerHTML = escapeHtml(q.question_text);
@@ -1000,58 +1010,65 @@ function updateTimerDisplay(remaining) {
 }
 
 function submitAnswer(selectedIdx) {
-  if (answered) return;
+  if (answered || pendingAnswer || !myPlayer) return;
+  const q = questions[currentIndex];
+  if (!q || !Number.isInteger(selectedIdx) || selectedIdx < 0 || selectedIdx > 3) return;
   answered = true;
   if (timerInterval) clearInterval(timerInterval);
-
-  const q = questions[currentIndex];
-  const isCorrect = (selectedIdx === q.correct_option);
-  const elapsed = (Date.now() - questionStartTime) / 1000;
-  const basePoints = q.points || 100;
-  let pointsEarned = 0;
-
-  if (isCorrect) {
-    const speedBonus = Math.max(0.3, Math.min(1.0, 1 - (elapsed / 35)));
-    pointsEarned = Math.round(basePoints * speedBonus);
-    score += pointsEarned;
-    correctCount++;
-  }
-
-  const letters = ['A', 'B', 'C', 'D'];
-  const feedbackDiv = document.getElementById('feedback');
-  feedbackDiv.classList.remove('hidden');
-  if (isCorrect) {
-    feedbackDiv.className = 'feedback feedback-correct';
-    feedbackDiv.innerHTML = `✅ Correct! +${pointsEarned} ${completionSettings.scoreLabel || 'pts'}${elapsed < 10 ? ' ⚡ Speed bonus!' : ''}`;
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const o = ctx.createOscillator(); const g = ctx.createGain();
-      o.connect(g); g.connect(ctx.destination);
-      o.frequency.value = 880; g.gain.value = 0.1;
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-      o.start(); o.stop(ctx.currentTime + 0.3);
-    } catch(e) {}
-  } else {
-    feedbackDiv.className = 'feedback feedback-wrong';
-    feedbackDiv.innerHTML = `❌ Wrong! Correct answer: ${letters[q.correct_option]}. ${escapeHtml(q['option_' + String.fromCharCode(97 + q.correct_option)])}`;
-  }
+  pendingAnswer = { q, selectedIdx, elapsedMs: Math.max(0, Math.round(Date.now() - questionStartTime)), playerId: myPlayer.id, token: localStorage.getItem('sp_player_token') };
   document.querySelectorAll('.option-btn').forEach(btn => btn.disabled = true);
-  document.getElementById('nextBtn').classList.remove('hidden');
-  document.getElementById('scoreDisplay').innerHTML = `${score} ${completionSettings.scoreLabel || 'pts'}`;
+  savePendingAnswer();
+}
 
-  const playerId = localStorage.getItem('sp_player_id');
-  sb.from('players').update({ score, correct_count: correctCount, current_q_index: currentIndex + 1 })
-    .eq('id', playerId).then(() => {}).catch(() => {});
-  sb.from('answers').insert({
-    session_id: SESSION_ID, question_id: q.id, player_id: playerId,
-    chosen_option: selectedIdx, is_correct: isCorrect,
-    points_earned: pointsEarned, time_taken_ms: elapsed * 1000
-  }).then(() => {}).catch(() => {});
+async function savePendingAnswer() {
+  if (!pendingAnswer || saveInFlight) return;
+  const submission = pendingAnswer;
+  const status = document.getElementById('saveStatus');
+  const retry = document.getElementById('retrySaveBtn');
+  const next = document.getElementById('nextBtn');
+  saveInFlight = true;
+  retry.classList.add('hidden'); next.classList.add('hidden');
+  status.textContent = 'Saving answer to cloud…';
+  try {
+    const { data, error } = await sb.rpc('paq_save_self_paced_answer', {
+      p_player_id: submission.playerId, p_player_token: submission.token,
+      p_question_id: submission.q.id, p_chosen_option: submission.selectedIdx,
+      p_elapsed_ms: submission.elapsedMs
+    });
+    if (error || !data || !Number.isInteger(data.next_index)) throw error || new Error('No save confirmation');
+    score = data.score; correctCount = data.correct_count;
+    verifiedNextIndex = data.next_index;
+    Object.assign(myPlayer, { current_q_index: data.next_index, score, correct_count: correctCount, completed: data.completed });
+    pendingAnswer = null;
+    const feedback = document.getElementById('feedback');
+    const q = submission.q;
+    feedback.className = data.is_correct ? 'feedback feedback-correct' : 'feedback feedback-wrong';
+    feedback.textContent = data.is_correct
+      ? '✅ Correct! +' + data.points_earned + ' ' + (completionSettings.scoreLabel || 'pts') + (submission.elapsedMs < 10000 ? ' ⚡ Speed bonus!' : '')
+      : '❌ Wrong! Correct answer: ' + ['A','B','C','D'][q.correct_option] + '. ' + q['option_' + String.fromCharCode(97 + q.correct_option)];
+    if (data.is_correct) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination); o.frequency.value = 880; g.gain.value = 0.1;
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+        o.start(); o.stop(ctx.currentTime + 0.3); o.onended = () => ctx.close();
+      } catch (_) {}
+    }
+    status.textContent = '✓ Saved to cloud';
+    document.getElementById('scoreDisplay').textContent = score + ' ' + (completionSettings.scoreLabel || 'pts');
+    next.classList.remove('hidden');
+  } catch (_) {
+    status.textContent = 'Save not confirmed. Your answer is locked. Retry before continuing.';
+    retry.classList.remove('hidden');
+  } finally { saveInFlight = false; }
 }
 
 function loadNextQuestion() {
-  currentIndex++;
-  if (currentIndex < questions.length) loadQuestion(currentIndex);
+  if (saveInFlight || pendingAnswer || verifiedNextIndex === null) return;
+  const index = verifiedNextIndex;
+  verifiedNextIndex = null;
+  if (index < questions.length) loadQuestion(index);
   else completeQuiz();
 }
 
@@ -1071,9 +1088,7 @@ function completeQuiz() {
   for (let i = 0; i < 100; i++) setTimeout(() => createConfetti(), i * 30);
   setTimeout(() => showPrizeClaim(), 1200);
 
-  const playerId = localStorage.getItem('sp_player_id');
-  sb.from('players').update({ completed: true, completed_at: new Date() })
-    .eq('id', playerId).then(() => {}).catch(() => {});
+  // Completion is committed with the final answer.
 }
 
 function createConfetti() {
@@ -1157,73 +1172,38 @@ function escapeHtml(str) {
 }
 
 async function autoRejoin() {
-  const playerToken = getPlayerToken();
+  if (resumeInFlight || myPlayer) return;
+  const playerToken = localStorage.getItem('sp_player_token');
   const playerId = localStorage.getItem('sp_player_id');
   const sessionId = localStorage.getItem('sp_session_id');
-  
-  if (!playerToken || !playerId || !sessionId) {
-    const saved = localStorage.getItem('sp_player');
-    if (saved) {
-      try {
-        const data = JSON.parse(saved);
-        const { data: player, error } = await sb
-          .from('players')
-          .select('*')
-          .eq('id', data.id)
-          .maybeSingle();
-        if (!error && player) {
-          const newToken = getPlayerToken();
-          await sb.from('players')
-            .update({ player_token: newToken })
-            .eq('id', player.id);
-          myPlayer = player;
-          SESSION_ID = player.session_id;
-          score = player.score || 0;
-          correctCount = player.correct_count || 0;
-          selectedAvatar = player.avatar_color || '😎';
-          localStorage.setItem('sp_player_id', player.id);
-          localStorage.setItem('sp_session_id', player.session_id);
-          await loadQuestionsAndResume();
-          return;
-        }
-      } catch(e) {}
+  if (!playerToken || !playerId || !sessionId) return;
+  const retry = document.getElementById('retryResumeBtn'), join = document.getElementById('joinBtn');
+  resumeInFlight = true; retry.classList.add('hidden'); join.disabled = true;
+  try {
+    const { data: player, error } = await sb.from('players').select('*')
+      .eq('id', playerId).eq('session_id', sessionId).eq('player_token', playerToken).maybeSingle();
+    if (error) throw error;
+    if (!player || player.is_eliminated) {
+      clearPlayerSession(); showError('Saved session unavailable. Ask the host before joining again.'); return;
     }
-    return;
-  }
-  
-  const { data: player, error } = await sb
-    .from('players')
-    .select('*')
-    .eq('id', playerId)
-    .eq('player_token', playerToken)
-    .maybeSingle();
-  
-  if (error || !player) {
-    console.log('Auto-rejoin failed: invalid token');
-    clearPlayerSession();
-    return;
-  }
-  
-  if (player.is_eliminated) {
-    clearPlayerSession();
-    return;
-  }
-  
-  myPlayer = player;
-  SESSION_ID = player.session_id;
-  score = player.score || 0;
-  correctCount = player.correct_count || 0;
-  selectedAvatar = player.avatar_color || '😎';
-  
-  await loadQuestionsAndResume();
+    myPlayer = player; SESSION_ID = player.session_id;
+    score = player.score || 0; correctCount = player.correct_count || 0;
+    selectedAvatar = player.avatar_color || '😎';
+    await loadQuestionsAndResume();
+  } catch (_) {
+    myPlayer = null;
+    showError('Unable to load saved game. Recovery details are preserved.');
+    retry.classList.remove('hidden');
+  } finally { resumeInFlight = false; join.disabled = false; }
 }
 
 async function loadQuestionsAndResume() {
-  const { data: session } = await sb
+  const { data: session, error: sessionError } = await sb
     .from('game_sessions')
     .select('room_code, branding_image')
     .eq('id', SESSION_ID)
     .single();
+  if (sessionError || !session) throw new Error('Saved room unavailable');
   if (session) {
     ROOM_CODE = session.room_code;
     if (session.branding_image) applyBrandingImage(session.branding_image);
@@ -1232,14 +1212,13 @@ async function loadQuestionsAndResume() {
   // Load completion settings from separate table
   await loadCompletionSettings();
   
-  const { data: qs } = await sb
+  const { data: qs, error: questionsError } = await sb
     .from('questions')
     .select('*')
     .eq('session_id', SESSION_ID)
-    .order('created_at');
-  questions = qs || [];
-  
-  if (questions.length === 0) return;
+    .order('created_at').order('id');
+  if (questionsError || !qs?.length) throw new Error('Questions unavailable');
+  questions = qs;
   
   document.getElementById('playerAvatar').innerText = selectedAvatar;
   document.getElementById('playerName').innerText = myPlayer.name;
