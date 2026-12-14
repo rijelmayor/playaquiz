@@ -936,6 +936,7 @@
       <div class="room-chip-code" id="chipCode">——</div>
     </div>
   </div>
+  <div style="padding:6px 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span id="hostSaveStatus" role="status" aria-live="polite" style="font-size:12px;">Cloud save not started</span><button id="hostRetrySave" class="btn" style="display:none;padding:4px 9px;" onclick="flushHostSaves()">Retry cloud save</button></div>
   <div class="tabbar">
     <button class="tab-btn active" onclick="switchTab('setup')"><span class="tab-icon">⚙️</span>Setup</button>
     <button class="tab-btn" onclick="switchTab('game')"><span class="tab-icon">⚡</span>Game</button> 
@@ -1206,8 +1207,8 @@ async function joinRoom() {
 }
 
 async function connectRoom(code) {
+  if (hostSaveQueue.size || hostSaving) { toast('Finish pending cloud saves before switching rooms.'); return; }
   roomCode = code;
-  localStorage.setItem('hc_room', code);
   
   loadingScreen.style.display = 'flex';
   joinScreen.classList.remove('active');
@@ -1247,8 +1248,10 @@ async function connectRoom(code) {
       player_count: 0
     });
     
-    await ensureFinalRoundSession(code);  // find-or-create + recover players
-    await loadQuestions();
+    await ensureFinalRoundSession(code);  // fail closed on missing recovery data
+    await loadQuestions(true);
+    try { localStorage.setItem('hc_room', code); } catch (_) {}
+    updateHostSaveStatus();
     applyRecoveredQuestionState();        // restore selectedQ now that allQuestions is loaded
     setupRealtime();
     
@@ -1507,17 +1510,21 @@ function hideImportProgress() {
   }
 }
 
-async function loadQuestions() {
+async function loadQuestions(requireSuccess = false) {
   if (!sessionId) return;
   try {
-    const { data: cats } = await sb.from('categories').select('*').order('name');
+    const { data: cats, error: catError } = await sb.from('categories').select('*').order('name');
+    if (catError) throw catError;
     categories = cats || [];
-    const { data: qs } = await sb.from('questions').select('*, categories(name, icon)').eq('session_id', sessionId).order('created_at');
+    const { data: qs, error: questionError } = await sb.from('questions').select('*, categories(name, icon)').eq('session_id', sessionId).order('created_at');
+    if (questionError) throw questionError;
     allQuestions = qs || [];
     renderCategoryFilters();
     renderQList();
   } catch (err) {
     console.error('Load questions error:', err);
+    if (requireSuccess) throw new Error('Could not load saved questions. Please reconnect.');
+    toast('Could not refresh questions. Previously loaded questions retained.');
   }
 }
 
@@ -1647,7 +1654,9 @@ async function ensureFinalRoundSession(code) {
       toast(`🗂️ Found ${existingPlayers.length} player${existingPlayers.length === 1 ? '' : 's'} from a previous session — they'll reappear as they reconnect`);
     }
   } catch (err) {
-    console.warn('[ensureFinalRoundSession] failed (continuing without recovery):', err);
+    finalSessionId = null;
+    console.warn('[ensureFinalRoundSession] recovery failed:', err);
+    throw new Error('Could not recover the saved final round. Reconnect before starting.');
   }
 }
 
@@ -1669,61 +1678,70 @@ function applyRecoveredQuestionState() {
   toast(`🗂️ Recovered question ${qCounter}: "${q.question_text.substring(0, 40)}…" — host's buzzer state was NOT restored; reopen buzzers if needed`);
 }
 
-let _persistTimers = new Map(); // playerId -> debounce timer
+// Capture each write against the room it belongs to. Serialize writes so
+// a slower, older score cannot overwrite a more recent one.
+const hostSaveQueue = new Map();
+let hostSaving = false;
+let hostSaveFailed = false;
+function updateHostSaveStatus() {
+  const status = document.getElementById('hostSaveStatus');
+  const retry = document.getElementById('hostRetrySave');
+  if (!status || !retry) return;
+  status.textContent = hostSaveFailed ? 'Cloud save failed — retry before leaving'
+    : hostSaving || hostSaveQueue.size ? 'Saving to cloud…'
+    : finalSessionId ? 'Cloud progress saved' : 'Cloud save not started';
+  retry.style.display = hostSaveFailed ? '' : 'none';
+}
+function queueHostSave(key, job) {
+  hostSaveQueue.set(key, job);
+  if (!hostSaveFailed) void flushHostSaves();
+  else updateHostSaveStatus();
+}
+async function flushHostSaves() {
+  if (hostSaving) return;
+  hostSaving = true;
+  hostSaveFailed = false;
+  updateHostSaveStatus();
+  try {
+    while (hostSaveQueue.size) {
+      const [key, job] = hostSaveQueue.entries().next().value;
+      let response;
+      if (job.table === 'final_round_players') {
+        response = await sb.from(job.table).upsert(job.payload, {onConflict:'final_session_id,player_id'}).select('id').single();
+      } else {
+        response = await sb.from(job.table).update(job.payload).eq('id',job.session).select('id').single();
+      }
+      if (response.error || !response.data?.id) throw response.error || new Error('No save acknowledgment');
+      if (hostSaveQueue.get(key) === job) hostSaveQueue.delete(key);
+    }
+  } catch (err) {
+    hostSaveFailed = true;
+    console.warn('Cloud save failed:',err);
+    toast('Cloud save failed. Use Retry cloud save before leaving.');
+  } finally {
+    hostSaving = false;
+    updateHostSaveStatus();
+  }
+}
 function persistPlayer(player) {
   if (!finalSessionId || !player) return;
-  const id = player.id;
-  if (_persistTimers.has(id)) clearTimeout(_persistTimers.get(id));
-  _persistTimers.set(id, setTimeout(() => {
-    _persistTimers.delete(id);
-    // final_round_players.status only allows 'active' | 'eliminated' | 'winner'.
-    // The in-memory `player.status` tracks fine-grained UI states (waiting,
-    // buzzed, correct, wrong, locked, ...) that don't map 1:1 to the DB —
-    // those are reconstructed from score/eliminated on the way back in via
-    // pendingRecovery, so it's safe to collapse them here.
-    const dbStatus = eliminated.has(player.id) ? 'eliminated' : 'active';
-    sb.from('final_round_players').upsert({
-      final_session_id: finalSessionId,
-      player_id: player.id,
-      name: player.name,
-      avatar: player.avatar,
-      score: player.score,
-      status: dbStatus
-    }, { onConflict: 'final_session_id,player_id' })
-      .then(({ error }) => { if (error) console.warn('[persistPlayer] failed:', error); });
-  }, 400));
+  const session = finalSessionId;
+  queueHostSave(session + ':player:' + player.id, {
+    table:'final_round_players', session,
+    payload:{final_session_id:session,player_id:player.id,name:player.name,avatar:player.avatar,
+      score:player.score,status:eliminated.has(player.id)?'eliminated':'active'}
+  });
 }
-
-function persistAllPlayers() {
-  players.forEach(p => persistPlayer(p));
-}
-
-let _questionPersistTimer = null;
+function persistAllPlayers() { players.forEach(p => persistPlayer(p)); }
 function persistQuestionState() {
   if (!finalSessionId) return;
-  if (_questionPersistTimer) clearTimeout(_questionPersistTimer);
-  _questionPersistTimer = setTimeout(() => {
-    _questionPersistTimer = null;
-    sb.from('final_round_sessions').update({
-      current_question: selectedQ ? selectedQ.id : null,
-      question_number: qCounter,
-      used_question_ids: Array.from(usedQIds)
-    }).eq('id', finalSessionId)
-      .then(({ error }) => { if (error) console.warn('[persistQuestionState] failed:', error); });
-  }, 300);
+  const session = finalSessionId;
+  queueHostSave(session + ':question', {table:'final_round_sessions',session,
+    payload:{current_question:selectedQ?selectedQ.id:null,question_number:qCounter,used_question_ids:Array.from(usedQIds)}});
 }
-
-async function clearPersistedPlayers() {
-  if (!finalSessionId) return;
-  try {
-    await sb.from('final_round_players').delete().eq('final_session_id', finalSessionId);
-    await sb.from('final_round_sessions').delete().eq('id', finalSessionId);
-  } catch (err) {
-    console.warn('[clearPersistedPlayers] failed:', err);
-  }
-  pendingRecovery.clear();
-  finalSessionId = null;
-}
+window.addEventListener('beforeunload',event=>{
+  if (hostSaveQueue.size || hostSaving) { event.preventDefault(); event.returnValue=''; }
+});
 
 function setupRealtime() {
   if (channel) sb.removeChannel(channel);
@@ -2402,25 +2420,15 @@ function fohEndRound() {
   gameStarted = false;
 }
 
-async function newRoomCode() {
-  if (!confirm('Generate new room code? All players must re-join.')) return;
-  const code = 'FR' + Math.random().toString(36).substring(2, 6).toUpperCase();
-  broadcast('full_game_reset', { newRoomCode: code });
-  await clearPersistedPlayers();
-  await sb.from('game_rooms').delete().neq('room_code', code);
-  await sb.from('game_rooms').upsert({ room_code: code, is_active: true, control_id: 'hc_' + Date.now(), created_at: new Date() });
-  setTimeout(() => connectRoom(code), 600);
+// A new competition must be created through Room Manager, not by deleting
+// all game_rooms except a generated code. Preserve existing game history.
+function openNewRoomManager() {
+  if (hostSaveQueue.size || hostSaving) { toast('Save current progress before creating another room.'); return; }
+  if (!confirm('Open Room Manager to create a new competition? The current room and scores will be preserved.')) return;
+  window.location.assign('./room-manager.html');
 }
-
-async function fullReset() {
-  if (!confirm('⚠️ FULL RESET: This will clear all players and create a new room.')) return;
-  const code = 'FR' + Math.random().toString(36).substring(2, 6).toUpperCase();
-  broadcast('full_game_reset', { newRoomCode: code });
-  await clearPersistedPlayers();
-  await sb.from('game_rooms').delete().neq('room_code', code);
-  await sb.from('game_rooms').upsert({ room_code: code, is_active: true, control_id: 'hc_' + Date.now(), created_at: new Date() });
-  setTimeout(() => connectRoom(code), 600);
-}
+async function newRoomCode() { openNewRoomManager(); }
+async function fullReset() { openNewRoomManager(); }
 
 function copyJoinLink() {
   const url = `${window.location.origin}/finalroundplayer.html?room=${roomCode}`;
