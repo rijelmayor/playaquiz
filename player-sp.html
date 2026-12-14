@@ -841,7 +841,7 @@ async function joinGame() {
   
   const isActive = await checkGameStatus();
   if (!isActive) {
-    showError('⏳ The game has not been activated yet. Please wait for the admin to start the game.');
+    showError('⏳ Room found. The game is waiting for the admin to activate it. Please tap Join Game again once the admin confirms it has started.');
     joinBtn.disabled = false;
     joinBtn.innerText = '🚀 Join Game';
     return;
