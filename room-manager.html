@@ -562,7 +562,8 @@
       <div class="copy-panel-mode" id="cpMode"></div>
       <p class="create-next" id="createNext"></p>
       <a id="createAdminLink" class="btn btn-sm btn-green direct-admin" target="_blank" rel="noopener noreferrer">🚀 Open Game Admin</a>
-      <p class="create-next">Share the Player Link with participants. Keep Admin, Host and FOH links private.</p>
+      <div class="btn-row"><a id="createFOHLink" class="btn btn-sm btn-purple direct-admin" target="_blank" rel="noopener noreferrer">📺 Open FOH Display</a><a id="createPlayerLink" class="btn btn-sm direct-admin" target="_blank" rel="noopener noreferrer">🎮 Open Player</a></div>
+      <p class="create-next">Use Admin to prepare the game, FOH on the projector and Player Link for participants. Keep Admin and Host links private.</p>
       <div class="copy-grid">
         <button class="cpbtn cpbtn-player" onclick="cpCopy('player')">
           <span class="copy-flash">Copied!</span>🎮 Player Link
@@ -979,23 +980,18 @@ const BASE = window.location.origin +
              window.location.pathname.replace(/\/[^/]*$/, '/');
 
 function getPlayerLink(roomCode, gameType) {
-  // No room param intentional — player enters code manually
-  return gameType === 'final_round'
-    ? `${BASE}finalroundplayer.html`
-    : `${BASE}player-sp.html`;
+  return `${BASE}${gameType === 'final_round' ? 'finalroundplayer.html' : 'player-sp.html'}?room=${encodeURIComponent(roomCode)}`;
 }
 function getHostLink(roomCode, hostToken) {
   return `${BASE}hostcontrol.html?room=${roomCode}&token=${hostToken}`;
 }
 function getAdminLink(roomCode, gameType, hostToken) {
   return gameType === 'final_round'
-    ? `${BASE}finalroundcontrol.html?room=${roomCode}&token=${hostToken}`
+    ? `${BASE}hostcontrol.html?room=${roomCode}&token=${hostToken}`
     : `${BASE}admin-sp.html?room=${roomCode}&token=${hostToken}`;
 }
-function getFOHLink(roomCode, gameType, hostToken) {
-  return gameType === 'final_round'
-    ? `${BASE}finalroundfoh.html?room=${roomCode}&token=${hostToken}`
-    : `${BASE}foh-sp.html?room=${roomCode}&token=${hostToken}`;
+function getFOHLink(roomCode, gameType) {
+  return `${BASE}${gameType === 'final_round' ? 'finalroundfoh.html' : 'foh-sp.html'}?room=${encodeURIComponent(roomCode)}`;
 }
 
 /* ════════════════════════════════════════
@@ -1075,6 +1071,8 @@ async function createRoom() {
     document.getElementById('cpMode').innerHTML =
       `Mode: <strong>${gameType === 'final_round' ? '🎯 Final Round' : '⚡ Self-Paced'}</strong>`;
     document.getElementById('createAdminLink').href = getAdminLink(encodeURIComponent(code), gameType, encodeURIComponent(hostToken));
+    document.getElementById('createFOHLink').href = getFOHLink(code, gameType);
+    document.getElementById('createPlayerLink').href = getPlayerLink(code, gameType);
     document.getElementById('createNext').textContent = gameType === 'self_paced'
       ? 'Next: Open Game Admin, prepare your quiz questions, then select Activate Game before players join.'
       : 'Next: Open Game Admin to prepare and manage your Final Round.';
@@ -1228,10 +1226,10 @@ function roomCardHTML(r, isScheduled) {
   const ht  = esc(r.host_token || '');
   const sid = esc(r.id);
 
-  const playerLink = getPlayerLink(rc, gt);
+  const playerLink = getPlayerLink(r.room_code, gt);
   const hostLink   = getHostLink(rc, ht);
   const adminLink  = getAdminLink(rc, gt, ht);
-  const fohLink    = getFOHLink(rc, gt, ht);
+  const fohLink    = getFOHLink(r.room_code, gt);
 
   const activateBtn = (r.status === 'scheduled' || isScheduled)
     ? `<button class="btn btn-sm btn-green" onclick="activateRoom('${sid}','${rc}')">▶ Make Room Available</button>`
@@ -1265,10 +1263,11 @@ function roomCardHTML(r, isScheduled) {
     <div class="room-guidance ${r.status === 'active' ? 'active' : r.status === 'waiting' ? 'waiting' : ''}">${guidance}</div>
     <div class="card-actions">
       ${adminBtn}
+      ${['waiting','active'].includes(r.status) ? `<a class="btn btn-sm btn-purple direct-admin" href="${esc(getFOHLink(r.room_code, gt))}" target="_blank" rel="noopener noreferrer">📺 Open FOH</a><a class="btn btn-sm direct-admin" href="${esc(getPlayerLink(r.room_code, gt))}" target="_blank" rel="noopener noreferrer">🎮 Open Player</a>` : ''}
       <div class="dropdown">
         <button class="btn btn-sm btn-purple" onmouseenter="positionDropdown(this)">🔗 Share ▼</button>
         <div class="dropdown-menu">
-          <button onclick="copyToClipboard('${playerLink}')">🎮 Player Link <span style="font-size:10px;color:var(--muted);">(manual entry)</span></button>
+          <button onclick="copyToClipboard('${playerLink}')">🎮 Player Link <span style="font-size:10px;color:var(--muted);">(room prefilled)</span></button>
           <button onclick="copyToClipboard('${hostLink}')">🎛️ Host Link <span style="font-size:10px;color:var(--muted);">(direct)</span></button>
           <div class="dm-divider"></div>
           <button onclick="copyToClipboard('${adminLink}')">👑 Admin Link <span style="font-size:10px;color:var(--muted);">(direct)</span></button>
