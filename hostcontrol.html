@@ -2469,13 +2469,7 @@ async function newRoomCode() {
 }
 
 async function fullReset() {
-  if (!confirm('⚠️ FULL RESET: This will clear all players and create a new room.')) return;
-  const code = 'FR' + Math.random().toString(36).substring(2, 6).toUpperCase();
-  broadcast('full_game_reset', { newRoomCode: code });
-  await clearPersistedPlayers();
-  await sb.from('game_rooms').delete().neq('room_code', code);
-  await sb.from('game_rooms').upsert({ room_code: code, is_active: true, control_id: 'hc_' + Date.now(), created_at: new Date() });
-  setTimeout(() => connectRoom(code), 600);
+  if(confirm('To start fresh, create another Buzzer room in Room Manager. Existing rooms and scores will be preserved. Continue?')) window.location.href='/room-manager.html';
 }
 
 function copyJoinLink() {
