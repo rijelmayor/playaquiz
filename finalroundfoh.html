@@ -1432,8 +1432,8 @@ function handleBroadcast(event, payload) {
       if (correctOverlayTimer) { clearTimeout(correctOverlayTimer); correctOverlayTimer = null; }
       clearOverlay();
       showScreen('questionScreen');
-      buzzerOpenVisible = false;
-      document.getElementById('fohBuzzerOpenIndicator').style.display = 'none';
+      buzzerOpenVisible = true;
+      document.getElementById('fohBuzzerOpenIndicator').style.display = 'block';
       document.getElementById('fohQuestionMeta').innerHTML = `⚡ QUESTION ${payload.questionNumber || ''} ⚡`;
       document.getElementById('fohQuestionText').innerHTML = escapeHtml(payload.question || '');
       const opts = payload.options || [];
