@@ -488,6 +488,9 @@ body:has(#quizScreen:not(.hidden)) .conn-status {position:static;width:max-conte
 .start-info-item {padding:7px 0;}
 @media(max-height:480px) and (orientation:landscape){#quizScreen:not(.hidden){min-height:0;gap:3px;} #quizScreen .header{padding:4px 8px;} #quizScreen .progress-section{padding:3px 8px;} .quiz-action .feedback{max-height:17dvh;} .quiz-action .next-btn{min-height:42px;padding:8px;}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+.sound-tools{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:8px 0;}
+.sound-tools button,.sound-mini{background:#20304a;color:#f8fafc;border:1px solid #8294af;border-radius:10px;padding:8px;font:700 12px inherit;min-height:36px;cursor:pointer;}
+#quizScreen .header{flex-wrap:wrap;gap:6px;} .sound-mini{font-size:11px;padding:5px 7px;}
 </style>
 </head>
 <body>
@@ -513,7 +516,7 @@ body:has(#quizScreen:not(.hidden)) .conn-status {position:static;width:max-conte
   <div id="startScreen" class="hidden">
     <div class="join-card start-card">
       <div class="start-icon">🎯</div>
-      <div class="start-title">Ready to Play?</div>
+      <div class="start-title">Ready to Play?</div><div class="sound-tools"><button type="button" data-game-sound onclick="gameSound.toggle()">🔊 Enable sound</button><button type="button" onclick="gameSound.test('correct')">Test correct</button><button type="button" onclick="gameSound.test('wrong')">Test wrong</button></div>
       <div style="font-size: 14px; color: #c2cee0;">Get ready to test your knowledge!</div>
       <div class="start-info">
         <div class="start-info-item">
@@ -553,7 +556,7 @@ body:has(#quizScreen:not(.hidden)) .conn-status {position:static;width:max-conte
         <div class="player-avatar" id="playerAvatar">😎</div>
         <div class="player-name" id="playerName">Player</div>
       </div>
-      <div class="score-chip" id="scoreDisplay">0 pts</div>
+      <div class="score-chip" id="scoreDisplay">0 pts</div><button type="button" class="sound-mini" data-game-sound onclick="gameSound.toggle()">🔊 Enable sound</button>
     </div>
     <div class="progress-section">
       <div class="progress-text">
@@ -627,6 +630,40 @@ body:has(#quizScreen:not(.hidden)) .conn-status {position:static;width:max-conte
 const SUPABASE_URL = 'https://efgirqbaayfjwswnwbop.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_UUGSZcCX0KVuT6h69OMoHQ_14UjDZ-e';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
+
+// Original, short game-show cues. One reusable audio context per page.
+const gameSound = (() => {
+  let ctx=null, master=null, muted=false, unlocked=false;
+  const patterns={
+    correct:[[660,0,.13],[880,.12,.14],[1175,.25,.23]],
+    wrong:[[330,0,.17],[220,.18,.23]],
+    buzz:[[740,0,.09],[520,.09,.14]],
+    ready:[[440,0,.11],[660,.12,.15]],
+    finish:[[523,0,.12],[659,.12,.12],[784,.24,.12],[1047,.36,.30]]
+  };
+  function refresh(){document.querySelectorAll('[data-game-sound]').forEach(b=>{b.textContent=muted?'🔇 Sound off':unlocked?'🔊 Sound on':'🔊 Enable sound';b.setAttribute('aria-pressed',String(!muted&&unlocked));});}
+  async function unlock(){
+    if(muted)return false;
+    try {
+      if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;ctx=new AC();master=ctx.createGain();master.gain.value=.32;master.connect(ctx.destination);}
+      if(ctx.state!=='running')await ctx.resume();
+      unlocked=ctx.state==='running';refresh();return unlocked;
+    } catch(e){unlocked=false;refresh();return false;}
+  }
+  function tone(freq,offset,duration,type='sine'){
+    if(muted||!ctx||ctx.state!=='running'||!master)return;
+    try{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+.012+offset;o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.20,t+.018);g.gain.exponentialRampToValueAtTime(.001,t+duration);o.connect(g);g.connect(master);o.onended=()=>{o.disconnect();g.disconnect();};o.start(t);o.stop(t+duration+.01);}catch(e){}
+  }
+  function play(kind){if(!muted)for(const [f,t,d] of patterns[kind]||[])tone(f,t,d,kind==='wrong'?'triangle':'sine');}
+  async function toggle(){if(!muted&&unlocked&&ctx?.state==='running'){muted=true;if(master)master.gain.value=0;refresh();return;}muted=false;if(master)master.gain.value=.32;if(await unlock())play('ready');}
+  async function test(kind){muted=false;if(master)master.gain.value=.32;if(await unlock())play(kind);}
+  function gesture(){if(!muted&&(!ctx||ctx.state!=='running'))unlock();}
+  document.addEventListener('pointerdown',gesture,{passive:true,capture:true});
+  document.addEventListener('keydown',gesture,{capture:true});
+  refresh();
+  return {unlock,play,tone,toggle,test,isMuted:()=>muted};
+})();
+
 
 const AVATARS = ['😎','🦁','🐯','🐱','🐶','🐺','🦊','🐸','🐧','🐙','🦄','🐲','🚀','⭐','🔥','⚡','🎮','🏆','💎','🌈'];
 
@@ -996,6 +1033,7 @@ async function joinGame() {
 }
 
 async function startQuiz() {
+  gameSound.unlock();
   const isActive = await checkGameStatus();
   if (!isActive) {
     showError('Game is no longer active. Please contact the host.');
@@ -1082,15 +1120,9 @@ function submitAnswer(selectedIdx) {
   if (isCorrect) {
     feedbackDiv.className = 'feedback feedback-correct';
     feedbackDiv.innerHTML = `✅ Correct! +${pointsEarned} ${completionSettings.scoreLabel || 'pts'}${elapsed < 10 ? ' ⚡ Speed bonus!' : ''}`;
-    try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const o = ctx.createOscillator(); const g = ctx.createGain();
-      o.connect(g); g.connect(ctx.destination);
-      o.frequency.value = 880; g.gain.value = 0.1;
-      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-      o.start(); o.stop(ctx.currentTime + 0.3);
-    } catch(e) {}
+    gameSound.unlock().then(ok=>{if(ok)gameSound.play('correct');});
   } else {
+    gameSound.unlock().then(ok=>{if(ok)gameSound.play('wrong');});
     feedbackDiv.className = 'feedback feedback-wrong';
     feedbackDiv.innerHTML = `Not quite. Correct answer: ${letters[q.correct_option]}. ${escapeHtml(q['option_' + String.fromCharCode(97 + q.correct_option)])}`;
   }
@@ -1121,6 +1153,7 @@ function loadNextQuestion() {
 }
 
 function completeQuiz() {
+  gameSound.play('finish');
   if (timerInterval) clearInterval(timerInterval);
 
   const accuracy = questions.length > 0 ? Math.round((correctCount / questions.length) * 100) : 0;
