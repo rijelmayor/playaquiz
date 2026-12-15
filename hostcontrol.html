@@ -1834,7 +1834,10 @@ function handlePlayerJoin(payload) {
       score: existing.score,
       status: existing.status,
       isEliminated: eliminated.has(payload.id),
-      isQuestionOpen: isOpen,
+      roundStarted: gameStarted,
+      questionInProgress: questionInProgress,
+      buzzerEnabled: buzzerEnabled,
+      isQuestionOpen: gameStarted && questionInProgress && isOpen,
       questionText: selectedQ?.question_text || null,
       questionOptions: selectedQ
         ? [selectedQ.option_a, selectedQ.option_b, selectedQ.option_c, selectedQ.option_d]
@@ -1881,7 +1884,10 @@ function handlePlayerJoin(payload) {
       score: restored.score,
       status: restored.status,
       isEliminated: eliminated.has(payload.id),
-      isQuestionOpen: isOpen,
+      roundStarted: gameStarted,
+      questionInProgress: questionInProgress,
+      buzzerEnabled: buzzerEnabled,
+      isQuestionOpen: gameStarted && questionInProgress && isOpen,
       questionText: selectedQ?.question_text || null,
       questionOptions: selectedQ
         ? [selectedQ.option_a, selectedQ.option_b, selectedQ.option_c, selectedQ.option_d]
@@ -1921,7 +1927,7 @@ function handleHeartbeat(payload) {
 }
 
 function handleBuzz(payload) {
-  if(resetBusy)return;
+  if(resetBusy||!gameStarted||!questionInProgress||!selectedQ)return;
   if (!isOpen || buzzedId || !buzzerEnabled) return;
   if (locked.has(payload.id) || eliminated.has(payload.id)) return;
   
@@ -2129,6 +2135,7 @@ function openQuestion() {
   
   const opts = [selectedQ.option_a, selectedQ.option_b, selectedQ.option_c, selectedQ.option_d];
   broadcast('question_open', {
+    roundStarted: true,
     question: selectedQ.question_text,
     questionNumber: qCounter,
     options: opts,
@@ -2270,6 +2277,7 @@ function toggleBuzzer() {
 }
 
 function forceBuzz(playerId) {
+  if(!gameStarted||!questionInProgress||!selectedQ||resetBusy){toast('Start the round and open a question first.');return;}
   const player = players.get(playerId);
   if (!player || eliminated.has(playerId)) return;
   if (!selectedQ) {
@@ -2307,6 +2315,7 @@ function forceBuzz(playerId) {
 }
 
 function unlockPlayer(playerId) {
+  if(!gameStarted||!questionInProgress||!isOpen||buzzedId||!buzzerEnabled){toast('Open a live question first.');return;}
   locked.delete(playerId);
   const player = players.get(playerId);
   if (player && !eliminated.has(playerId)) player.status = 'waiting';
@@ -2369,6 +2378,7 @@ function startRound() {
   // Countdown sequence
   let count = 3;
   const countdownInterval = setInterval(() => {
+    if(!gameStarted||resetBusy){clearInterval(countdownInterval);return;}
     if (count > 0) {
       broadcast('round_countdown', { 
         stage: 'countdown',
@@ -2577,6 +2587,7 @@ function hideBuzzBanner() {
 }
 
 function resetLocalState() {
+  gameStarted=false;questionInProgress=false;cancelQuestionTimers();
   players.clear();
   eliminated.clear();
   locked.clear();
