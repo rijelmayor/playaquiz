@@ -1123,7 +1123,7 @@ const gameSound = (() => {
   function play(kind){if(!muted)for(const [f,t,d] of patterns[kind]||[])tone(f,t,d,kind==='wrong'?'triangle':'sine');}
   async function toggle(){if(!muted&&unlocked&&ctx?.state==='running'){muted=true;if(master)master.gain.value=0;refresh();return;}muted=false;if(master)master.gain.value=.32;if(await unlock())play('ready');}
   async function test(kind){muted=false;if(master)master.gain.value=.32;if(await unlock())play(kind);}
-  function gesture(){if(!muted&&(!ctx||ctx.state!=='running'))unlock();}
+  function gesture(event){if(event.target?.closest?.('[data-game-sound]'))return;if(!muted&&(!ctx||ctx.state!=='running'))unlock();}
   document.addEventListener('pointerdown',gesture,{passive:true,capture:true});
   document.addEventListener('keydown',gesture,{capture:true});
   refresh();
