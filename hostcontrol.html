@@ -903,7 +903,13 @@
         text-shadow: 0 0 6px rgba(245,158,11,.5);
       }
     }
-  </style>
+  .host-guide{font-size:14px;line-height:1.55;color:#e2e8f0;margin:8px 0;}
+.host-guide-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.host-guide-actions #hostLoadBank{grid-column:1/-1;}
+.host-guide-actions a{text-decoration:none;display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;}
+@media(max-width:380px){.host-guide-actions{grid-template-columns:1fr;}}
+.judge-dock{position:sticky;bottom:0;z-index:20;background:#111c30;border:1px solid #53657e;border-radius:12px;padding:10px;box-shadow:0 -5px 24px #0005;}.judge-caption{color:#c2cee0;font-size:13px;margin-bottom:8px;}.judge-dock .btn{min-height:48px;}.judge-dock .btn:disabled{opacity:.65;}.judge-dock .buzz-banner{margin-bottom:8px;}
+</style>
 </head>
 <body>
 
@@ -919,7 +925,7 @@
     <div class="join-card">
       <label class="field-label">Room Code</label>
       <input class="big-input" id="joinInput" type="text" placeholder="######" maxlength="8" autocomplete="off" autocapitalize="characters">
-      <div class="join-hint">Enter the room code from Final Round setup</div>
+      <div class="join-hint">Create a Buzzer room in Room Manager, then enter its code here.</div>
       <button class="btn btn-gold btn-lg btn-full" onclick="joinRoom()">🎮 Connect</button>
     </div>
   </div>
@@ -929,7 +935,7 @@
   <div class="topbar">
     <div>
       <div class="topbar-logo">PLAYAQUIZ</div>
-      <div class="topbar-title">Host Control</div>
+      <div class="topbar-title">Buzzer Game — Host</div>
     </div>
     <div class="room-chip">
       <div class="live-dot" id="liveDot"></div>
@@ -938,13 +944,13 @@
   </div>
   <div class="tabbar">
     <button class="tab-btn active" onclick="switchTab('setup')"><span class="tab-icon">⚙️</span>Setup</button>
-    <button class="tab-btn" onclick="switchTab('game')"><span class="tab-icon">⚡</span>Game</button> 
+    <button class="tab-btn" onclick="switchTab('game')"><span class="tab-icon">⚡</span>Play</button> 
     <button class="tab-btn" onclick="switchTab('players')"><span class="tab-icon">👥</span>Players</button>
     <button class="tab-btn" onclick="switchTab('foh')"><span class="tab-icon">📺</span>FOH</button>
   </div>
   <div class="tabs-content">
     <!-- Setup Panel -->
-    <div class="tab-panel active" id="panel-setup">
+    <div class="tab-panel active" id="panel-setup"><div class="card"><div class="card-hd"><div class="card-hd-title">Start here — Buzzer Game</div></div><div class="card-bd"><p class="host-guide">1. Load questions. 2. Open the public display and enable sound. 3. Share the player link. 4. Start the round when everyone is ready.</p><div class="host-guide-actions"><button id="hostLoadBank" class="btn btn-purple btn-full" onclick="loadHostMasterBank()">📚 Load master questions</button><a id="hostFOHLink" class="btn btn-accent" target="_blank" rel="noopener noreferrer">📺 Open display</a><a id="hostPlayerLink" class="btn btn-ghost" target="_blank" rel="noopener noreferrer">🎮 Open player</a><button class="btn btn-ghost" onclick="copyHostPlayerLink()">Copy player link</button><a class="btn btn-ghost" href="/room-manager.html">Room Manager</a><button class="btn btn-orange" id="freshGameBtn" onclick="fullReset()">New game / clear players</button></div><p id="hostBankStatus" class="host-guide" role="status">Checking question bank…</p></div></div>
       <div class="card">
         <div class="card-hd"><div class="card-hd-title">🏠 Room</div><span id="connLabel" style="font-size:9px;">Offline</span></div>
         <div class="card-bd">
@@ -981,7 +987,7 @@
           <div id="qDisplay" class="hidden"></div>
           <!-- IMPORT BUTTON + hidden file input -->
           <div style="margin-top: 12px; display: flex; gap: 10px;">
-            <button class="btn btn-purple btn-md btn-full" onclick="randomQuestion()">🎲 Random Question</button>
+            <button class="btn btn-purple btn-md btn-full" onclick="randomQuestion()">🎲 Pick a question</button>
             <button class="btn btn-ghost btn-md" style="flex:1;" onclick="document.getElementById('importCsvInput').click()">📂 Import Questions (CSV)</button>
             <input type="file" id="importCsvInput" accept=".csv" style="display: none;" onchange="handleCsvImport(event)">
           </div>
@@ -990,14 +996,14 @@
       <div class="card">
         <div class="card-hd"><div class="card-hd-title">🔔 Buzzer Control</div></div>
         <div class="card-bd" style="display:flex; flex-direction:column; gap:8px;">
-          <button class="btn btn-accent btn-xl btn-full" id="openBuzzBtn" onclick="openQuestion()" disabled>🔔 OPEN BUZZERS</button>
+          <button class="btn btn-accent btn-xl btn-full" id="openBuzzBtn" onclick="openQuestion()" disabled>🔔 Show question & open buzzers</button>
           <div class="btn-grid-2">
             <button class="btn btn-ghost" id="resetBuzzBtn" onclick="resetBuzzers()" disabled title="Re-opens buzzers for all non-locked players on the current question">↺ Reset Buzzers</button>
             <button class="btn btn-orange" id="buzzerToggleBtn" onclick="toggleBuzzer()">🔔 ON</button>
           </div>
         </div>
       </div>
-      <div class="buzz-banner" id="buzzBanner">
+      <div class="judge-dock"><div class="judge-caption">Judge answer — buttons unlock when a player buzzes</div><div class="buzz-banner" id="buzzBanner">
         <div class="buzz-banner-name" id="buzzBannerName">—</div>
         <div class="buzz-banner-answer" id="buzzAnswerHint"></div>
       </div>
@@ -1005,7 +1011,7 @@
         <button class="btn btn-green btn-lg" id="correctBtn" onclick="markCorrect()" disabled>✅ CORRECT</button>
         <button class="btn btn-red btn-lg" id="wrongBtn" onclick="markWrong()" disabled>❌ WRONG</button>
       </div>
-      <button class="btn btn-ghost btn-md btn-full" id="revealBtn" style="margin-top:8px;" onclick="revealAnswer()" disabled title="Nobody can answer — show the correct answer with no credit and move on. Need to credit a specific player instead? Use Force Buzz on the Players tab, then mark Correct.">🛑 Reveal Answer &amp; Skip</button>
+      </div><button class="btn btn-ghost btn-md btn-full" id="revealBtn" style="margin-top:8px;" onclick="revealAnswer()" disabled title="Nobody can answer — show the correct answer with no credit and move on. Need to credit a specific player instead? Use Force Buzz on the Players tab, then mark Correct.">🛑 Reveal Answer &amp; Skip</button>
       <div class="card">
         <div class="card-hd"><div class="card-hd-title">⏱️ Timer</div></div>
         <div class="card-bd">
@@ -1178,6 +1184,8 @@ let usedQIds = new Set();
 let qCounter = 0;
 let availableQuestions = [];
 let gameStarted = false;
+let questionEpoch=0, questionInProgress=false, reopenTimer=null;
+function cancelQuestionTimers(){questionEpoch++;if(reopenTimer){clearTimeout(reopenTimer);reopenTimer=null;}}
 
 // UI Elements
 const loadingScreen = document.getElementById('loadingScreen');
@@ -1229,6 +1237,8 @@ async function connectRoom(code) {
     }
     
     // Room exists — use its session ID
+    if (existingSession.game_type !== "final_round") throw new Error("This is not a Buzzer Final Round room. Create one in Room Manager.");
+    if (!["active","waiting"].includes(existingSession.status)) throw new Error("Make the room available in Room Manager first.");
     sessionId = existingSession.id;
     
     // Optional: Verify the room is active/waiting (not ended)
@@ -1239,13 +1249,8 @@ async function connectRoom(code) {
     console.log('[connectRoom] Found sessionId:', sessionId);
     
     // Update game_rooms table for presence tracking (optional, keep existing)
-    await sb.from('game_rooms').upsert({
-      room_code: code,
-      is_active: true,
-      control_id: 'hc_' + Date.now(),
-      created_at: new Date(),
-      player_count: 0
-    });
+    const {error:presenceError}=await sb.from('game_rooms').upsert({room_code:code,is_active:true,control_id:'hc_'+Date.now(),created_at:new Date(),player_count:0});
+    if(presenceError)throw presenceError;
     
     await ensureFinalRoundSession(code);  // find-or-create + recover players
     await loadQuestions();
@@ -1254,6 +1259,8 @@ async function connectRoom(code) {
     
     document.getElementById('chipCode').innerText = roomCode;
     document.getElementById('bigRoomCode').innerText = roomCode;
+    document.getElementById('hostFOHLink').href='finalroundfoh.html?room='+encodeURIComponent(roomCode);
+    document.getElementById('hostPlayerLink').href='finalroundplayer.html?room='+encodeURIComponent(roomCode);
     
     loadingScreen.style.display = 'none';
     appScreen.classList.add('active');
@@ -1507,17 +1514,49 @@ function hideImportProgress() {
   }
 }
 
+let hostBankBusy=false;
+async function copyHostPlayerLink(){
+  try{await navigator.clipboard.writeText(document.getElementById('hostPlayerLink').href);toast('Player link copied!');}catch(e){toast('Open Player and copy its address.');}
+}
+async function loadHostMasterBank(){
+  if(!sessionId||hostBankBusy||gameStarted){toast('Prepare questions before starting the round.');return;}
+  hostBankBusy=true;const btn=document.getElementById('hostLoadBank');btn.disabled=true;btn.textContent='Loading…';
+  try{
+    const {data:room,error:re}=await sb.from('game_sessions').select('status,game_type').eq('id',sessionId).single();
+    if(re||room?.game_type!=='final_round'||!['waiting','active'].includes(room.status))throw new Error('Room is unavailable.');
+    const {data:source,error:qe}=await sb.from('questions').select('question_text,option_a,option_b,option_c,option_d,correct_option,time_limit,points,explanation,categories(name,icon,color,session_id)').is('session_id',null).order('id');
+    if(qe)throw qe;
+    const {data:existing,error:ee}=await sb.from('questions').select('question_text').eq('session_id',sessionId);if(ee)throw ee;
+    const norm=v=>v.trim().toLowerCase();const seen=new Set((existing||[]).map(q=>norm(q.question_text)));const unique=[];
+    for(const q of source||[]){if(!q.question_text?.trim()||seen.has(norm(q.question_text))||![0,1,2,3].includes(q.correct_option)||![q.option_a,q.option_b,q.option_c,q.option_d].every(v=>typeof v==='string'&&v.trim())||q.categories?.session_id)continue;seen.add(norm(q.question_text));unique.push(q);}
+    shuffleArray(unique);const chosen=unique.slice(0,30);
+    if(!chosen.length){toast('No new unique questions available.');return;}
+    const {data:cats,error:ce}=await sb.from('categories').select('id,name').eq('session_id',sessionId);if(ce)throw ce;
+    const map=new Map((cats||[]).map(c=>[c.name,c.id]));const rows=[];
+    for(const q of chosen){const base=q.categories?.name||'General Knowledge',name=base+' ('+roomCode+')';let cid=map.get(base)||map.get(name);
+      if(!cid){const {data:cat,error:err}=await sb.from('categories').insert({name,icon:q.categories?.icon||'🎯',color:q.categories?.color||'#00e5ff',session_id:sessionId}).select('id').single();if(err)throw err;cid=cat.id;map.set(name,cid);}
+      rows.push({session_id:sessionId,category_id:cid,question_text:q.question_text,option_a:q.option_a,option_b:q.option_b,option_c:q.option_c,option_d:q.option_d,correct_option:q.correct_option,time_limit:q.time_limit??15,points:q.points??100,explanation:q.explanation||''});
+    }
+    if(gameStarted)throw new Error('Round has already started.');
+    const {error:ie}=await sb.from('questions').insert(rows);if(ie)throw ie;await loadQuestions();toast(rows.length+' questions ready!');
+  }catch(e){toast('Could not load questions: '+e.message);await loadQuestions();}
+  finally{hostBankBusy=false;btn.disabled=false;btn.textContent='📚 Load master questions';}
+}
 async function loadQuestions() {
   if (!sessionId) return;
   try {
-    const { data: cats } = await sb.from('categories').select('*').order('name');
+    const { data: cats,error: catError } = await sb.from('categories').select('*').eq('session_id',sessionId).order('name');
+    if(catError)throw catError;
     categories = cats || [];
-    const { data: qs } = await sb.from('questions').select('*, categories(name, icon)').eq('session_id', sessionId).order('created_at');
+    const { data: qs,error: qError } = await sb.from('questions').select('*, categories(name, icon)').eq('session_id', sessionId).order('created_at');
+    if(qError)throw qError;
     allQuestions = qs || [];
+    document.getElementById('hostBankStatus').textContent=allQuestions.length+' questions ready'+(allQuestions.length?'':' — load master questions or import CSV.');
     renderCategoryFilters();
     renderQList();
   } catch (err) {
     console.error('Load questions error:', err);
+    document.getElementById('hostBankStatus').textContent='Could not load questions — reconnect or retry.';
   }
 }
 
@@ -1558,6 +1597,8 @@ function renderQList() {
 }
 
 function selectQuestion(id) {
+  if(questionInProgress){toast('Finish or reveal the current question first.');return;}
+  cancelQuestionTimers();
   selectedQ = allQuestions.find(q => q.id === id);
   if (selectedQ) {
     document.getElementById('qPickLabel').innerText = selectedQ.question_text.substring(0, 50) + '…';
@@ -1589,8 +1630,10 @@ function renderSelectedQDisplay() {
 }
 
 function fireQuestion(id) {
-  selectQuestion(id);
-  setTimeout(() => openQuestion(), 100);
+  if(!gameStarted||resetBusy){toast('Start the round first.');return;}
+  if(questionInProgress){toast('Finish or reveal the current question first.');return;}
+  if(!allQuestions.some(q=>q.id===id))return;
+  selectQuestion(id);openQuestion();
 }
 
 // ============================================================
@@ -1740,6 +1783,7 @@ function setupRealtime() {
     .on('broadcast', { event: 'player_list_update' }, ({ payload }) => syncPlayers(payload.players))
     .on('broadcast', { event: 'foh_requesting_sync' }, () => {
       broadcast('player_list_update', { players: Array.from(players.values()) });
+      broadcast('foh_state_sync',{roundStarted:gameStarted,questionInProgress:gameStarted&&questionInProgress,isQuestionOpen:gameStarted&&questionInProgress&&isOpen&&buzzerEnabled,question:gameStarted&&questionInProgress?selectedQ?.question_text:null,questionNumber:qCounter,options:gameStarted&&questionInProgress&&selectedQ?[selectedQ.option_a,selectedQ.option_b,selectedQ.option_c,selectedQ.option_d]:[]});
     })
     .subscribe((status) => {
       const dot = document.getElementById('liveDot');
@@ -1777,6 +1821,7 @@ function setupRealtime() {
 }
 
 function handlePlayerJoin(payload) {
+  if(resetBusy)return;
   const existing = Array.from(players.values()).find(p => p.name === payload.name);
   if (existing && existing.id !== payload.id) {
     const oldId = existing.id;
@@ -1793,9 +1838,12 @@ function handlePlayerJoin(payload) {
       score: existing.score,
       status: existing.status,
       isEliminated: eliminated.has(payload.id),
-      isQuestionOpen: isOpen,
-      questionText: selectedQ?.question_text || null,
-      questionOptions: selectedQ
+      roundStarted: gameStarted,
+      questionInProgress: questionInProgress,
+      buzzerEnabled: buzzerEnabled,
+      isQuestionOpen: gameStarted && questionInProgress && isOpen,
+      questionText: gameStarted && questionInProgress ? selectedQ?.question_text || null : null,
+      questionOptions: gameStarted && questionInProgress && selectedQ
         ? [selectedQ.option_a, selectedQ.option_b, selectedQ.option_c, selectedQ.option_d]
         : []
     });
@@ -1840,9 +1888,12 @@ function handlePlayerJoin(payload) {
       score: restored.score,
       status: restored.status,
       isEliminated: eliminated.has(payload.id),
-      isQuestionOpen: isOpen,
-      questionText: selectedQ?.question_text || null,
-      questionOptions: selectedQ
+      roundStarted: gameStarted,
+      questionInProgress: questionInProgress,
+      buzzerEnabled: buzzerEnabled,
+      isQuestionOpen: gameStarted && questionInProgress && isOpen,
+      questionText: gameStarted && questionInProgress ? selectedQ?.question_text || null : null,
+      questionOptions: gameStarted && questionInProgress && selectedQ
         ? [selectedQ.option_a, selectedQ.option_b, selectedQ.option_c, selectedQ.option_d]
         : []
     });
@@ -1867,6 +1918,8 @@ function handlePlayerJoin(payload) {
     persistPlayer(players.get(payload.id));
     toast(`✨ ${payload.avatar} ${payload.name} joined`);
   }
+  const joined=players.get(payload.id);
+  if(joined)broadcast('state_sync',{playerId:joined.id,score:joined.score,status:joined.status,isEliminated:eliminated.has(joined.id),roundStarted:gameStarted,questionInProgress:gameStarted&&questionInProgress,buzzerEnabled:buzzerEnabled,isQuestionOpen:gameStarted&&questionInProgress&&isOpen,questionText:gameStarted&&questionInProgress?selectedQ?.question_text:null,questionOptions:gameStarted&&questionInProgress&&selectedQ?[selectedQ.option_a,selectedQ.option_b,selectedQ.option_c,selectedQ.option_d]:[]});
   broadcast('player_list_update', { players: Array.from(players.values()) });
   renderAll();
 }
@@ -1880,6 +1933,7 @@ function handleHeartbeat(payload) {
 }
 
 function handleBuzz(payload) {
+  if(resetBusy||!gameStarted||!questionInProgress||!selectedQ)return;
   if (!isOpen || buzzedId || !buzzerEnabled) return;
   if (locked.has(payload.id) || eliminated.has(payload.id)) return;
   
@@ -2003,6 +2057,8 @@ function shuffleArray(array) {
 }
 
 function randomQuestion() {
+  if(questionInProgress){toast('Finish or reveal the current question first.');return;}
+  cancelQuestionTimers();
   if (!gameStarted) {
     toast('Please start the round first using START ROUND button!');
     return;
@@ -2053,6 +2109,7 @@ function randomQuestion() {
 }
 
 function openQuestion() {
+  if(resetBusy)return;
   if (!selectedQ) {
     toast('Click Random Question first!');
     return;
@@ -2063,6 +2120,8 @@ function openQuestion() {
     return;
   }
   
+  if(questionInProgress){toast('This question is already live. Use Reset Buzzers if needed.');return;}
+  cancelQuestionTimers();questionInProgress=true;
   isOpen = true;
   buzzedId = null;
   locked.clear();
@@ -2083,6 +2142,7 @@ function openQuestion() {
   
   const opts = [selectedQ.option_a, selectedQ.option_b, selectedQ.option_c, selectedQ.option_d];
   broadcast('question_open', {
+    roundStarted: true,
     question: selectedQ.question_text,
     questionNumber: qCounter,
     options: opts,
@@ -2094,9 +2154,10 @@ function openQuestion() {
 }
 
 function resetBuzzers() {
-  if (!selectedQ) return;
+  if (!selectedQ||!gameStarted||!questionInProgress) return;
+  cancelQuestionTimers();
   buzzedId = null;
-  locked.clear();
+  // Keep incorrect-answer locks until the next question.
   isOpen = true;
   buzzerEnabled = true;
   players.forEach((p, id) => {
@@ -2136,7 +2197,9 @@ function markCorrect() {
   isOpen = false;
   renderAll();
   toast(`✅ +${points} points!`);
-  setTimeout(() => broadcast('reset_for_next_question', {}), 500);
+  questionInProgress=false;cancelQuestionTimers();
+  const epoch=questionEpoch;
+  setTimeout(() => {if(epoch===questionEpoch&&gameStarted)broadcast('reset_for_next_question', {});}, 500);
   persistQuestionState();
 }
 
@@ -2158,9 +2221,11 @@ function markWrong() {
   
   const remaining = Array.from(players.keys()).filter(id => !locked.has(id) && !eliminated.has(id));
   if (remaining.length > 0) {
-    setTimeout(() => {
+    const epoch=questionEpoch;
+    reopenTimer=setTimeout(() => {
+      reopenTimer=null;
+      if(epoch!==questionEpoch||!gameStarted||!questionInProgress||buzzedId||!buzzerEnabled)return;
       isOpen = true;
-      buzzerEnabled = true;
       broadcast('buzzers_reopen', {});
       toast('🔔 Buzzers re-opened');
     }, 3000);
@@ -2168,7 +2233,7 @@ function markWrong() {
 }
 
 function revealAnswer() {
-  if (!selectedQ) return;
+  if (!selectedQ||!gameStarted||!questionInProgress||resetBusy) return;
   if (!confirm('Nobody answered correctly? This reveals the correct answer with no points awarded and moves to the next question.')) return;
 
   const opts = [selectedQ.option_a, selectedQ.option_b, selectedQ.option_c, selectedQ.option_d];
@@ -2192,7 +2257,9 @@ function revealAnswer() {
   broadcast('player_list_update', { players: Array.from(players.values()) });
   renderAll();
   toast(`🛑 Answer revealed: ${letters[correctIdx]} — no points awarded`);
-  setTimeout(() => broadcast('reset_for_next_question', {}), 4000);
+  questionInProgress=false;cancelQuestionTimers();
+  const epoch=questionEpoch;
+  setTimeout(() => {if(epoch===questionEpoch&&gameStarted)broadcast('reset_for_next_question', {});}, 4000);
   persistQuestionState();
 }
 
@@ -2217,6 +2284,7 @@ function toggleBuzzer() {
 }
 
 function forceBuzz(playerId) {
+  if(!gameStarted||!questionInProgress||!selectedQ||resetBusy){toast('Start the round and open a question first.');return;}
   const player = players.get(playerId);
   if (!player || eliminated.has(playerId)) return;
   if (!selectedQ) {
@@ -2254,6 +2322,7 @@ function forceBuzz(playerId) {
 }
 
 function unlockPlayer(playerId) {
+  if(!gameStarted||!questionInProgress||!isOpen||buzzedId||!buzzerEnabled){toast('Open a live question first.');return;}
   locked.delete(playerId);
   const player = players.get(playerId);
   if (player && !eliminated.has(playerId)) player.status = 'waiting';
@@ -2284,6 +2353,10 @@ function eliminatePlayer(playerId) {
 
 
 function startRound() {
+  if(resetBusy)return;
+  if(gameStarted){toast('Round already started. Use the Game tab.');switchTab('game');return;}
+  if(hostBankBusy||!allQuestions.length){toast('Load questions before starting.');switchTab('setup');return;}
+  if(!channel||channel.state!=='joined'){toast('Waiting for live connection. Try again.');return;}
   const minPlayers = parseInt(document.getElementById('minPlayersInput').value) || 2;
   if (players.size < minPlayers) {
     toast(`Need at least ${minPlayers} players to start. Currently: ${players.size} players`);
@@ -2312,6 +2385,7 @@ function startRound() {
   // Countdown sequence
   let count = 3;
   const countdownInterval = setInterval(() => {
+    if(!gameStarted||resetBusy){clearInterval(countdownInterval);return;}
     if (count > 0) {
       broadcast('round_countdown', { 
         stage: 'countdown',
@@ -2363,6 +2437,7 @@ function fohShowLeaderboard() {
 }
 
 function resetAllScores() {
+  if(questionInProgress){toast('Finish or reveal the current question first.');return;}
   if (!confirm('Reset ALL player scores to 0? This cannot be undone.')) return;
   players.forEach(p => { p.score = 0; p.status = 'waiting'; });
   locked.clear();
@@ -2399,27 +2474,36 @@ function fohEndRound() {
     toast(`🏁 Round ended! Winner: ${sorted[0].name}`);
   }
 
-  gameStarted = false;
+  gameStarted = false;questionInProgress=false;isOpen=false;buzzedId=null;cancelQuestionTimers();
+  ['openBuzzBtn','resetBuzzBtn','correctBtn','wrongBtn','revealBtn'].forEach(id=>document.getElementById(id).disabled=true);
 }
 
-async function newRoomCode() {
-  if (!confirm('Generate new room code? All players must re-join.')) return;
-  const code = 'FR' + Math.random().toString(36).substring(2, 6).toUpperCase();
-  broadcast('full_game_reset', { newRoomCode: code });
-  await clearPersistedPlayers();
-  await sb.from('game_rooms').delete().neq('room_code', code);
-  await sb.from('game_rooms').upsert({ room_code: code, is_active: true, control_id: 'hc_' + Date.now(), created_at: new Date() });
-  setTimeout(() => connectRoom(code), 600);
-}
-
-async function fullReset() {
-  if (!confirm('⚠️ FULL RESET: This will clear all players and create a new room.')) return;
-  const code = 'FR' + Math.random().toString(36).substring(2, 6).toUpperCase();
-  broadcast('full_game_reset', { newRoomCode: code });
-  await clearPersistedPlayers();
-  await sb.from('game_rooms').delete().neq('room_code', code);
-  await sb.from('game_rooms').upsert({ room_code: code, is_active: true, control_id: 'hc_' + Date.now(), created_at: new Date() });
-  setTimeout(() => connectRoom(code), 600);
+async function newRoomCode(){return fullReset();}
+let resetBusy=false;
+async function fullReset(){
+  if(resetBusy||!sessionId||!roomCode)return;
+  if(!confirm('Start a new game? All players must join again. The old room, questions and scores will be kept as history.'))return;
+  resetBusy=true;const btn=document.getElementById('freshGameBtn');btn.disabled=true;
+  let nextCode=null;
+  try{
+    const oldId=sessionId,oldCode=roomCode;
+    const token=crypto.randomUUID().replace(/-/g,'')+crypto.randomUUID().replace(/-/g,'');
+    const code='FR'+crypto.randomUUID().replace(/-/g,'').slice(0,6).toUpperCase();
+    const {data:created,error:ce}=await sb.from('game_sessions').insert({room_code:code,title:'Buzzer Game',status:'waiting',game_type:'final_round',host_token:token,host_token_expires:new Date(Date.now()+30*86400000).toISOString()}).select('id').single();
+    if(ce||!created)throw ce||new Error('New room was not created.');
+    nextCode=code;
+    const {error:pe}=await sb.from('game_rooms').insert({room_code:code,is_active:true,player_count:0,control_id:'hc_'+Date.now()});if(pe)throw pe;
+    // Close the old session before inviting players to the new room. Keep historical data.
+    const {data:closed,error:ee}=await sb.from('game_sessions').update({status:'ended'}).eq('id',oldId).eq('game_type','final_round').select('id').maybeSingle();
+    if(ee||!closed)throw ee||new Error('Could not close old room.');
+    const {error:oe}=await sb.from('game_rooms').update({is_active:false,player_count:0}).eq('room_code',oldCode);
+    if(oe)console.warn('Old presence update failed; canonical session is ended.',oe);
+    cancelQuestionTimers();gameStarted=false;questionInProgress=false;isOpen=false;buzzedId=null;
+    if(channel){try{await channel.send({type:'broadcast',event:'full_game_reset',payload:{newRoomCode:code}});}catch(e){console.warn('Reset notification failed; old room is closed.',e);}}
+    localStorage.removeItem('hc_room');
+    const dest=new URL('/hostcontrol.html',location.origin);dest.searchParams.set('room',code);dest.searchParams.set('token',token);location.replace(dest.href);
+  }catch(e){toast('New game not completed: '+e.message+(nextCode?' — check Room Manager for '+nextCode:''));}
+  finally{resetBusy=false;btn.disabled=false;}
 }
 
 function copyJoinLink() {
@@ -2510,6 +2594,7 @@ function hideBuzzBanner() {
 }
 
 function resetLocalState() {
+  gameStarted=false;questionInProgress=false;cancelQuestionTimers();
   players.clear();
   eliminated.clear();
   locked.clear();

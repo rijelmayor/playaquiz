@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>PlayAQuiz — FOH Display (Self-Paced)</title>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -10,7 +10,7 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      background: transparent !important;
+      background:transparent; isolation:isolate;
       font-family: 'Space Grotesk', sans-serif;
       color: #fff;
       min-height: 100vh;
@@ -362,7 +362,58 @@
       .leaderboard-toggle { font-size: 22px; padding: 10px 24px; }
       .join-link { font-size: 11px; padding: 10px 14px; }
     }
-  </style>
+  /* Event-show layout: decorative background, solid high-contrast content. */
+html{background:#080f1d;color-scheme:dark;}
+body{padding:clamp(8px,2vw,24px);padding-bottom:calc(8px + env(safe-area-inset-bottom,0px));overflow-x:hidden;}
+#brandingBgLayer{pointer-events:none;} #brandingOverlay{background:rgba(6,10,20,.6);}
+#mainContent{width:min(100%,1500px);margin:auto;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(10px,2vw,24px);align-items:start;}
+.qr-section{background:#111c30!important;border:1px solid #53657e!important;border-radius:24px;margin:0;padding:clamp(14px,2.5vw,32px);min-width:0;box-shadow:0 18px 60px #0005;}
+.qr-title{font-size:clamp(26px,4vw,58px);padding:4px 10px;line-height:1.1;margin:0;border:none;background:transparent;box-shadow:none;}
+.qr-title .gradient-text{background:linear-gradient(100deg,#fff,#93c5fd,#fde68a);-webkit-background-clip:text;background-clip:text;}
+.qr-subtitle{color:#c2cee0;font-size:clamp(14px,1.5vw,19px);margin:8px 0 12px;}
+.qr-container{min-height:0;margin:10px 0;}
+#qrcode{background:#fff;border:0;border-radius:16px;padding:12px;width:min(100%,250px);box-shadow:0 0 36px #60a5fa55;animation:qrGlow 5s ease-in-out infinite;}
+#qrcode canvas,#qrcode img{width:100%!important;height:auto!important;max-width:100%;image-rendering:pixelated;}
+#qrcode canvas[style*="display: none"],#qrcode img[style*="display: none"]{display:none!important;}
+@keyframes qrGlow{0%,100%{box-shadow:0 0 20px #60a5fa33;}50%{box-shadow:0 0 38px #60a5fa77;}}
+.room-code-big{background:#0b1526;color:#93c5fd;font-size:clamp(30px,6vw,64px);letter-spacing:clamp(2px,.6vw,8px);padding:6px 12px;margin:4px 0;max-width:100%;overflow-wrap:anywhere;}
+.join-link{color:#bfdbfe;font-size:14px;margin:6px 0;padding:7px 12px;background:#1e304b;display:inline-block;text-decoration:underline;}
+#fohGameStatus{color:#fde68a;background:#342b18;border:1px solid #a88a42;border-radius:12px;padding:10px;font-size:clamp(15px,2vw,22px);font-weight:800;margin:10px 0;}
+#fohGameStatus[data-state="active"]{background:#103a2e;color:#a7f3d0;border-color:#34d399;}
+#fohGameStatus[data-state="ended"]{background:#20304a;color:#e2e8f0;border-color:#8294af;}
+#fohGameStatus[data-state="offline"]{background:#441e2d;color:#fecdd3;border-color:#fb7185;}
+.foh-tools{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;}
+.btn{background:#1d4ed8;color:#fff;min-height:44px;padding:10px 14px;font-size:14px;}
+.btn.secondary{background:#293d58;border:1px solid #8294af;}
+.join-hint,.footer,.timezone-badge,.empty-leaderboard{color:#c2cee0;}
+.join-hint{font-size:13px;line-height:1.4;margin:8px 0;}
+.live-panel{background:#111c30;border:1px solid #53657e;border-radius:24px;padding:clamp(14px,2vw,24px);min-width:0;}
+.live-heading{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.live-heading h2{font-size:clamp(19px,2.5vw,32px);}
+.live-dot{color:#a7f3d0;font-size:12px;font-weight:800;}
+.foh-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px;}
+.foh-metrics>div{background:#0b1526;border-radius:12px;padding:12px;text-align:center;display:grid;gap:4px;}
+.foh-metrics strong{font-size:clamp(23px,4vw,42px);color:#fde68a;}
+.foh-metrics span{color:#c2cee0;font-size:13px;}
+.live-rankings{display:grid;gap:8px;min-height:50px;}
+.live-rankings p{color:#c2cee0;text-align:center;padding:14px;}
+.live-row{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:8px;align-items:center;background:#20304a;border:1px solid #53657e;border-radius:12px;padding:12px;animation:rankIn .25s ease-out;}
+.live-row span:nth-child(2){overflow-wrap:anywhere;font-weight:700;}
+.live-row strong{color:#fde68a;white-space:nowrap;font-size:clamp(14px,1.8vw,20px);}
+@keyframes rankIn{from{opacity:0;transform:translateY(5px);}to{opacity:1;transform:none;}}
+.leaderboard-toggle{background:#1d4ed8;color:#fff;display:block;width:100%;margin:14px 0 0;padding:10px;font:700 16px 'Space Grotesk',sans-serif;letter-spacing:0;min-height:44px;}
+.footer{grid-column:1/-1;padding:8px;}
+.entry-card,.leaderboard-modal-content{background:#111c30;border:1px solid #53657e;}
+.entry-input{background:#0b1526;border-color:#8294af;color:#f8fafc;}
+.entry-input::placeholder{color:#a8b8d0;}
+.room-entry{overflow-y:auto;padding:12px;}
+.modal-close{color:#fff;background:#293d58;}
+.leaderboard-row-modal .name{min-width:0;overflow-wrap:anywhere;}
+:focus-visible{outline:3px solid #fde68a;outline-offset:3px;}
+@media(max-width:700px){#mainContent{grid-template-columns:minmax(0,1fr);gap:10px;} .qr-section,.live-panel{padding:12px;border-radius:16px;} #qrcode{width:min(100%,180px);} .room-code-big{font-size:36px;} .qr-title{font-size:32px;} .foh-tools>*{flex:1;} .leaderboard-modal-content{padding:12px;max-height:88dvh;} .leaderboard-row-modal{padding:8px;gap:6px;} .leaderboard-row-modal .avatar{font-size:22px;} }
+@media(max-height:550px) and (min-width:701px){#qrcode{width:min(100%,160px);} .qr-section,.live-panel{padding:10px;} .qr-title{font-size:30px;} .room-code-big{font-size:34px;} .live-row{padding:6px;} .qr-subtitle,.join-hint{margin:4px 0;}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+</style>
 </head>
 <body>
 
@@ -384,28 +435,22 @@
       <div class="qr-title">
         <span class="gradient-text">📱 SCAN, PLAY & WIN</span>
       </div>
-      <div class="qr-subtitle">Use your phone to scan the QR code and start playing</div>
+      <div class="qr-subtitle">Scan with your phone, or enter the game code.</div>
       <div class="qr-container">
         <div id="qrcode"></div>
       </div>
       <div>
         <div class="room-code-big" id="roomCodeDisplay">——</div>
       </div>
-      <div class="join-link" id="joinUrlDisplay"></div>
+      <a class="join-link" id="joinUrlDisplay" target="_blank" rel="noopener noreferrer">Open player link</a><div id="fohGameStatus" role="status" aria-live="polite">Checking game status…</div><div class="foh-tools"><button class="btn" id="fullscreenBtn" onclick="toggleFullscreen()">Full screen</button><button class="btn secondary" id="copyJoinBtn" onclick="copyJoinLink()">Copy player link</button></div>
       <div class="timezone-badge" id="timezoneDisplay"></div>
-      <div style="font-size:14px; color:rgba(255,255,255,0.45); margin-top: 18px;">
-        Or enter code manually on your device
-      </div>
+      <div class="join-hint">Enter your name, pick a face and join when the host starts.</div>
     </div>
 
-    <div class="toggle-wrapper">
-      <div class="leaderboard-toggle" id="leaderboardToggle" onclick="toggleLeaderboard()">
-        🏆 LEADERBOARD
-      </div>
-    </div>
+    <section class="live-panel"><div class="live-heading"><h2>🏆 Live scores</h2><span class="live-dot">● LIVE</span></div><div class="foh-metrics"><div><strong id="livePlayerCount">0</strong><span>Players</span></div><div><strong id="liveFinishedCount">0</strong><span>Finished</span></div></div><div id="liveRankings" class="live-rankings"><p>Waiting for players…</p></div><button class="leaderboard-toggle" id="leaderboardToggle" onclick="toggleLeaderboard()">See all scores →</button><p id="scoreFreshness" class="join-hint" role="status">Updating scores…</p></section>
 
     <div class="footer">
-      PlayAQuiz — Self-Paced Mode • Room active until game ends
+      PlayAQuiz — Self-Paced Public Display
     </div>
   </div>
 
@@ -414,7 +459,7 @@
     <div class="leaderboard-modal-content">
       <div class="modal-header">
         <div class="modal-title">🏆 LEADERBOARD</div>
-        <div class="modal-close" onclick="toggleLeaderboard()">✕</div>
+        <button class="modal-close" aria-label="Close leaderboard" onclick="toggleLeaderboard()">✕</button>
       </div>
       <div class="leaderboard-list-modal" id="leaderboardListModal">
         <div class="empty-leaderboard">Loading players...</div>
@@ -462,6 +507,27 @@ function displayTimezoneInfo() {
   }
 }
 
+async function toggleFullscreen() {
+  try { if(document.fullscreenElement) await document.exitFullscreen(); else if(document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen(); else alert('Full screen is not supported in this browser.'); } catch(e){ alert('Full screen is not available.'); }
+}
+document.addEventListener('fullscreenchange',()=>{document.getElementById('fullscreenBtn').textContent=document.fullscreenElement?'Exit full screen':'Full screen';});
+async function copyJoinLink(){
+  const btn=document.getElementById('copyJoinBtn');
+  try {await navigator.clipboard.writeText(document.getElementById('joinUrlDisplay').href);btn.textContent='Copied ✓';} catch(e){btn.textContent='Use the player link above';}
+  setTimeout(()=>btn.textContent='Copy player link',2500);
+}
+function renderLiveRankings(){
+  document.getElementById('livePlayerCount').textContent=cachedPlayers.length;
+  document.getElementById('liveFinishedCount').textContent=cachedPlayers.filter(p=>p.completed===true).length;
+  const target=document.getElementById('liveRankings');
+  const sorted=[...cachedPlayers].sort((a,b)=>(Number(b.score)||0)-(Number(a.score)||0)).slice(0,5);
+  const snapshot=JSON.stringify(sorted.map(p=>[p.id,p.name,p.score,p.completed]));
+  if(target.dataset.snapshot===snapshot) return;
+  target.dataset.snapshot=snapshot;
+  target.replaceChildren();
+  if(!sorted.length){const p=document.createElement('p');p.textContent='Waiting for players…';target.append(p);return;}
+  sorted.forEach((p,i)=>{const row=document.createElement('div');row.className='live-row';const rank=document.createElement('span');rank.textContent=['🥇','🥈','🥉'][i]||String(i+1);const name=document.createElement('span');name.textContent=p.name||'Player';const score=document.createElement('strong');score.textContent=String(Number(p.score)||0)+' pts';row.append(rank,name,score);target.append(row);});
+}
 function toggleLeaderboard() {
   const modal = document.getElementById('leaderboardModal');
   modal.classList.toggle('open');
@@ -621,8 +687,8 @@ async function loadBranding() {
 }
 
 function generateQRCode() {
-  const joinUrl = `${window.location.origin}/player-sp.html?room=${ROOM_CODE}`;
-  document.getElementById('joinUrlDisplay').innerText = joinUrl;
+  const joinUrl = `${window.location.origin}/player-sp.html?room=${encodeURIComponent(ROOM_CODE)}`;
+  const link=document.getElementById('joinUrlDisplay'); link.href=joinUrl; link.textContent='Open player link ↗';
   
   const qrContainer = document.getElementById('qrcode');
   qrContainer.innerHTML = '';
@@ -631,8 +697,8 @@ function generateQRCode() {
     try {
       new QRCode(qrContainer, {
         text: joinUrl,
-        width: 200,
-        height: 200,
+        width: 300,
+        height: 300,
         colorDark: "#000000",
         colorLight: "#ffffff",
         correctLevel: QRCode.CorrectLevel.H
@@ -648,7 +714,7 @@ function generateQRCode() {
 function fallbackQRDisplay(container, url) {
   container.innerHTML = `
     <div style="background: white; border-radius: 20px; padding: 16px; text-align: center; box-shadow: 0 8px 20px rgba(0,0,0,0.3);">
-      <div style="width: 180px; height: 180px; background: repeating-linear-gradient(45deg, #000 0px, #000 4px, #fff 4px, #fff 12px); border-radius: 12px; margin: 0 auto;"></div>
+      <div style="color:#333;font-weight:700">QR unavailable — use the link or room code below</div>
       <div style="margin-top: 12px; font-family: monospace; font-size: 10px; color: #000; word-break: break-all;">${url}</div>
       <div style="margin-top: 8px; font-size: 11px; color: #444;">Enter code: ${ROOM_CODE}</div>
     </div>
@@ -665,11 +731,19 @@ function showError(msg) {
 
 async function init() {
   await loadStats();
+  await refreshFOHStatus();
   if (refreshInterval) clearInterval(refreshInterval);
-  refreshInterval = setInterval(loadStats, 5000);
+  refreshInterval = setInterval(() => { loadStats(); refreshFOHStatus(); }, 5000);
   setupRealtime();
 }
 
+async function refreshFOHStatus() {
+  if (!SESSION_ID) return;
+  const {data,error}=await sb.from('game_sessions').select('status').eq('id',SESSION_ID).maybeSingle();
+  const el=document.getElementById('fohGameStatus');
+  el.textContent=error || !data ? 'Connection interrupted — checking…' : data.status==='active' ? '🟢 Game on! Join now' : data.status==='waiting' ? '🟡 Get ready! Waiting for the host' : data.status==='ended' ? '🏁 Game over — final scores' : 'Room status: '+data.status;
+  el.dataset.state=error || !data?'offline':data.status;
+}
 async function loadStats() {
   if (!SESSION_ID) return;
   
@@ -682,6 +756,8 @@ async function loadStats() {
     if (error) throw error;
     
     cachedPlayers = players || [];
+    renderLiveRankings();
+    document.getElementById("scoreFreshness").textContent="Scores update automatically";
     
     if (document.getElementById('leaderboardModal').classList.contains('open')) {
       renderModalLeaderboard();
@@ -689,6 +765,7 @@ async function loadStats() {
     
   } catch (err) {
     console.error('Error loading stats:', err);
+    document.getElementById('scoreFreshness').textContent='Scores may be out of date — reconnecting…';
   }
 }
 
@@ -731,6 +808,9 @@ if (sessionFromUrl && roomFromUrl) {
   displayTimezoneInfo();
   generateQRCode();
   loadBranding().then(() => init());
+} else if (roomFromUrl) {
+  document.getElementById('roomInput').value=roomFromUrl.toUpperCase();
+  connectToRoom();
 }
 
 setInterval(() => {

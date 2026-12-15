@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>PlayAQuiz — Final Round Player</title>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -20,12 +20,12 @@
       --amber: #f97316;
       --green: #22d3a0;
       --green-dim: rgba(34,211,160,0.15);
-      --red: #f43f5e;
+      --red: #fda4af;
       --red-dim: rgba(244,63,94,0.15);
       --violet: #a78bfa;
       --blue: #6366f1;
       --text: #f0eeff;
-      --muted: rgba(240,238,255,0.4);
+      --muted: #c4c2dc;
       --shadow-lg: 0 20px 60px rgba(0,0,0,0.6), 0 8px 24px rgba(0,0,0,0.4);
       --shadow-gold: 0 0 40px rgba(245,200,66,0.2), 0 0 80px rgba(245,200,66,0.1);
     }
@@ -169,7 +169,7 @@
       outline: none; transition: all 0.3s ease;
       caret-color: var(--gold);
     }
-    .room-code-input::placeholder { color: rgba(240,238,255,0.2); letter-spacing: 3px; font-size: 16px; }
+    .room-code-input::placeholder { color: #b4b4d0; letter-spacing: 3px; font-size: 16px; }
     .room-code-input:focus {
       border-color: rgba(245,200,66,0.5);
       background: rgba(245,200,66,0.04);
@@ -557,7 +557,7 @@
     .score-label { font-size: 8px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
 
     .show-categories-btn {
-      background: var(--violet);
+      background: #6d28d9;
       border: none;
       border-radius: 20px;
       padding: 6px 12px;
@@ -729,7 +729,33 @@
     }
     @keyframes toastIn  { from { opacity:0; transform: translateX(-50%) translateY(16px); } }
     @keyframes toastOut { to   { opacity:0; transform: translateX(-50%) translateY(8px); } }
-  </style>
+  /* Preserve the gold/violet arena theme while making all states readable. */
+html { color-scheme:dark; }
+.join-card { background:#17152b; border-color:#77728e; }
+.room-code-input,.text-input { background:#100f20; color:#f0eeff; border-color:#8884a3; }
+.room-code-input::placeholder,.text-input::placeholder { color:#bfc0da; opacity:1; }
+.btn-primary:disabled { opacity:1; background:#39364e; color:#ddd9f2; }
+.buzzer-btn:disabled:not(.buzzed-state) { color:#d1cfe6; border-color:#77728e; }
+.buzzer-btn:not(:disabled) { background:linear-gradient(145deg,#be123c,#881337); color:#fff; }
+.show-categories-btn,.show-categories-btn:hover { background:#6d28d9; color:#fff; }
+:focus-visible { outline:3px solid #f5c842; outline-offset:3px; }
+/* Keep the buzzer reachable while long questions scroll above it. */
+#joinScreen{height:100dvh;justify-content:flex-start;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));gap:10px;}
+#joinScreen .join-card{flex-shrink:0;margin:auto 0;padding:20px 16px;}
+.login-logo-wrap{margin-top:auto;}
+.btn-primary,.btn-ghost{min-height:44px;}
+.game-info-zone{overflow-y:auto;overscroll-behavior:contain;}
+.question-area{flex-shrink:0;overflow:visible;overflow-wrap:anywhere;font-size:clamp(16px,4.6vw,20px);}
+#optionsGrid.visible{flex-shrink:0;overflow:visible;}
+.opt-cell{font-size:clamp(13px,3.5vw,16px);overflow-wrap:anywhere;min-width:0;}
+.buzzer-wrap{min-height:0;padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px));gap:8px;}
+:root{--buzzer-size:clamp(85px,min(36vw,24dvh),160px);}
+.status-pill{white-space:normal;overflow:visible;font-size:14px;padding:6px 12px;}
+@media(max-width:380px){.avatar-grid{grid-template-columns:repeat(5,minmax(0,1fr));}.avatar-opt{font-size:22px;padding:5px;} #optionsGrid.visible{grid-template-columns:1fr;} .game-header{padding:6px 8px;gap:4px;} .player-identity-name{max-width:90px;}.show-categories-btn{margin-left:0;padding:6px;}}
+@media(max-height:450px){#gameScreen{height:100dvh;}.buzzer-wrap{padding:4px;gap:3px;}:root{--buzzer-size:80px;}.game-header{padding:4px 8px;}.status-pill{font-size:12px;}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+.sound-mini{background:#31264d;color:#f0eeff;border:1px solid #8884a3;border-radius:10px;font-size:10px;padding:6px;min-height:32px;cursor:pointer;} .game-header>div:last-child{flex-wrap:wrap;justify-content:flex-end;gap:4px!important;}
+</style>
 </head>
 <body>
 
@@ -774,7 +800,7 @@
 <div id="joinScreen">
   <div class="login-logo-wrap">
     <div class="login-logo">PLAYAQUIZ</div>
-    <div class="login-tagline">The Grand Final Arena</div>
+    <div class="login-tagline">The Grand Final Arena</div><button class="btn-ghost" data-game-sound onclick="gameSound.toggle()">🔊 Enable sound</button>
   </div>
 
   <div class="join-card">
@@ -785,7 +811,7 @@
     </div>
 
     <div class="step-panel active" id="step1">
-      <div class="field-label">🔑 &nbsp;Enter Room Code</div>
+      <div class="field-label">1. Enter game code</div>
       <div class="room-input-block">
         <input
           type="text" id="roomInput" class="room-code-input"
@@ -811,7 +837,7 @@
         <div class="pill-dot"></div>
         <span>Room <span class="pill-code" id="pillCode">——</span> verified ✓</span>
       </div>
-      <div class="field-label" style="margin-top:4px;">👤 &nbsp;Your Display Name</div>
+      <div class="field-label" style="margin-top:4px;">2. Your name</div>
       <input type="text" id="nameInput" class="text-input"
         placeholder="Enter your name" maxlength="20" autocomplete="off"
         oninput="onNameInput(this)"
@@ -822,9 +848,9 @@
     </div>
 
     <div class="step-panel" id="step3">
-      <div class="field-label">🎨 &nbsp;Pick Your Avatar</div>
+      <div class="field-label">3. Pick your avatar</div>
       <div class="avatar-grid" id="avatarGrid"></div>
-      <button class="btn-primary" id="joinBtn" onclick="joinGame()">⚡ Enter Final Round</button>
+      <button class="btn-primary" id="joinBtn" onclick="joinGame()">Join game →</button>
       <button class="btn-ghost" onclick="goToStep(2)">← Back</button>
       <div class="join-error" id="joinError"></div>
     </div>
@@ -841,7 +867,7 @@
       </div>
     </div>
     <div style="display: flex; align-items: center; gap: 8px;">
-      <button class="show-categories-btn" onclick="showCategories()" id="showCategoriesBtn">🎨 Categories</button>
+      <button class="show-categories-btn" onclick="showCategories()" id="showCategoriesBtn">🎨 Categories</button><button class="sound-mini" data-game-sound onclick="gameSound.toggle()">🔊 Enable sound</button>
       <div class="score-block">
         <div class="score-value" id="myScoreDisplay">0</div>
         <div class="score-label">Points</div>
@@ -850,7 +876,7 @@
   </div>
 
   <div class="game-info-zone">
-    <div class="question-area" id="questionBox">Waiting for host to start...</div>
+    <div class="question-area" id="questionBox">Get ready! Wait for the host.</div>
     <div id="optionsGrid"></div>
   </div>
 
@@ -859,7 +885,7 @@
       <div class="buzzer-glow"></div>
       <div class="buzzer-glow"></div>
       <div class="buzzer-glow"></div>
-      <button class="buzzer-btn" id="buzzerBtn" onclick="buzz()" disabled>BUZZ!</button>
+      <button class="buzzer-btn" id="buzzerBtn" onclick="buzz()" disabled>WAIT</button>
     </div>
     <div class="status-pill" id="statusPill">Waiting...</div>
   </div>
@@ -886,12 +912,48 @@ const SUPABASE_URL  = 'https://efgirqbaayfjwswnwbop.supabase.co';
 const SUPABASE_ANON = 'sb_publishable_UUGSZcCX0KVuT6h69OMoHQ_14UjDZ-e';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON);
 
+// Original, short game-show cues. One reusable audio context per page.
+const gameSound = (() => {
+  let ctx=null, master=null, muted=false, unlocked=false;
+  const patterns={
+    correct:[[660,0,.13],[880,.12,.14],[1175,.25,.23]],
+    wrong:[[330,0,.17],[220,.18,.23]],
+    buzz:[[740,0,.09],[520,.09,.14]],
+    ready:[[440,0,.11],[660,.12,.15]],
+    finish:[[523,0,.12],[659,.12,.12],[784,.24,.12],[1047,.36,.30]]
+  };
+  function refresh(){document.querySelectorAll('[data-game-sound]').forEach(b=>{b.textContent=muted?'🔇 Sound off':unlocked?'🔊 Sound on':'🔊 Enable sound';b.setAttribute('aria-pressed',String(!muted&&unlocked));});}
+  async function unlock(){
+    if(muted)return false;
+    try {
+      if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;ctx=new AC();master=ctx.createGain();master.gain.value=.32;master.connect(ctx.destination);}
+      if(ctx.state!=='running')await ctx.resume();
+      unlocked=ctx.state==='running';refresh();return unlocked;
+    } catch(e){unlocked=false;refresh();return false;}
+  }
+  function tone(freq,offset,duration,type='sine'){
+    if(muted||!ctx||ctx.state!=='running'||!master)return;
+    try{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+.012+offset;o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.20,t+.018);g.gain.exponentialRampToValueAtTime(.001,t+duration);o.connect(g);g.connect(master);o.onended=()=>{o.disconnect();g.disconnect();};o.start(t);o.stop(t+duration+.01);}catch(e){}
+  }
+  function play(kind){if(!muted)for(const [f,t,d] of patterns[kind]||[])tone(f,t,d,kind==='wrong'?'triangle':'sine');}
+  async function toggle(){if(!muted&&unlocked&&ctx?.state==='running'){muted=true;if(master)master.gain.value=0;refresh();return;}muted=false;if(master)master.gain.value=.32;if(await unlock())play('ready');}
+  async function test(kind){muted=false;if(master)master.gain.value=.32;if(await unlock())play(kind);}
+  function gesture(event){if(event.target?.closest?.('[data-game-sound]'))return;if(!muted&&(!ctx||ctx.state!=='running'))unlock();}
+  document.addEventListener('pointerdown',gesture,{passive:true,capture:true});
+  document.addEventListener('keydown',gesture,{capture:true});
+  refresh();
+  return {unlock,play,tone,toggle,test,isMuted:()=>muted};
+})();
+
+
 const AVATARS = ['😎','🦁','🐯','🐱','🐶','🐺','🦊','🐸','🐧','🐙','🦄','🐲','🚀','⭐','🔥','⚡','🎮','🏆'];
 
 // Core state
 let myId = null, myName = '', myAvatar = '😎', myScore = 0;
 let roomCode = null, ch = null;
-let isOpen = false, myStatus = 'waiting', globalBuzzerEnabled = true;
+let isOpen = false, myStatus = 'waiting', globalBuzzerEnabled = false;
+let roundStarted=false, questionLive=false;
+function canBuzz(){return roundStarted&&questionLive&&isOpen&&myStatus==='waiting'&&globalBuzzerEnabled&&!hasAnsweredWrongThisQuestion&&ch?.state==='joined';}
 let timerInterval = null, reconnectAttempts = 0, reconnectTimer = null, heartbeatInterval = null;
 let roomVerified = false;
 let currentVerifyCode = '';
@@ -1029,15 +1091,15 @@ async function verifyRoom(code) {
   setVerifyUI('verifying');
   try {
     const { data, error } = await sb
-      .from('game_rooms')
-      .select('room_code, is_active')
+      .from('game_sessions')
+      .select('room_code,status,game_type')
       .eq('room_code', code)
       .maybeSingle();
 
     if (currentVerifyCode !== code) return;
 
     if (error || !data) { setVerifyUI('not-found'); roomVerified = false; return; }
-    if (!data.is_active) { setVerifyUI('inactive'); roomVerified = false; return; }
+    if (data.game_type!=='final_round'||!['waiting','active'].includes(data.status)) { setVerifyUI('inactive'); roomVerified = false; return; }
 
     roomVerified = true;
     setVerifyUI('ok');
@@ -1079,6 +1141,7 @@ function onNameInput(el) {
 }
 
 async function joinGame() {
+  gameSound.unlock();
   const errorEl = document.getElementById('joinError');
   const joinBtn = document.getElementById('joinBtn');
   const room = document.getElementById('roomInput').value.trim().toUpperCase();
@@ -1093,8 +1156,8 @@ async function joinGame() {
 
   try {
     const { data: roomData, error: roomError } = await sb
-      .from('game_rooms')
-      .select('room_code, is_active, player_count')
+      .from('game_sessions')
+      .select('room_code,status,game_type')
       .eq('room_code', room)
       .maybeSingle();
 
@@ -1103,7 +1166,7 @@ async function joinGame() {
       joinBtn.disabled = false; joinBtn.textContent = '⚡ Enter Final Round';
       roomVerified = false; goToStep(1); setVerifyUI('not-found'); return;
     }
-    if (!roomData.is_active) {
+    if (roomData.game_type!=='final_round'||!['waiting','active'].includes(roomData.status)) {
       errorEl.textContent = '❌ Game has ended.';
       joinBtn.disabled = false; joinBtn.textContent = '⚡ Enter Final Round';
       roomVerified = false; goToStep(1); setVerifyUI('inactive'); return;
@@ -1114,14 +1177,14 @@ async function joinGame() {
     myName   = name;
     myAvatar = document.querySelector('.avatar-opt.selected')?.innerText || '😎';
     roomCode = room;
-    myScore  = 0; isOpen = false; myStatus = 'waiting'; globalBuzzerEnabled = true;
+    myScore=0;isOpen=false;myStatus='waiting';globalBuzzerEnabled=false;roundStarted=false;questionLive=false;updateBuzzerUI();
     hasAnsweredWrongThisQuestion = false;
     roomActive = true;
 
     saveIdentity();
     subscribeChannel();
     startRoomValidityPoll(); // Start polling to check if room remains active
-    sb.from('game_rooms').update({ player_count: (roomData.player_count || 0) + 1 }).eq('room_code', room).catch(()=>{});
+
     setTimeout(() => { if (joinBtn && joinBtn.disabled) { joinBtn.disabled = false; joinBtn.textContent = '⚡ Enter Final Round'; }}, 10000);
   } catch(err) {
     console.error('Join error:', err);
@@ -1129,18 +1192,7 @@ async function joinGame() {
   }
 }
 
-function playBeep(freq, type, duration) {
-  try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume();
-    const osc = ctx.createOscillator(), gain = ctx.createGain();
-    osc.type = type; osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(); osc.stop(ctx.currentTime + duration);
-  } catch(e) {}
-}
+function playBeep(freq,type,duration){gameSound.tone(freq,0,duration,type);}
 
 function updateConnectionBadge(state, message) {
   const badge  = document.getElementById('connStatusBadge');
@@ -1178,6 +1230,10 @@ function updateBuzzerUI() {
     btn.disabled = true;
     btn.innerText = 'OUT';
     setStatus('⚡ Eliminated', 'var(--red)');
+  } else if (myStatus === 'buzz_pending') {
+    btn.disabled=true;btn.innerText='SENT';setStatus('Wait for the host…','var(--amber)');
+  } else if (myStatus === 'correct') {
+    btn.disabled=true;btn.innerText='✓';setStatus('Correct! Well done!','var(--green)');
   } else if (myStatus === 'buzzed') {
     btn.disabled = true;
     btn.classList.add('buzzed-state');
@@ -1191,26 +1247,29 @@ function updateBuzzerUI() {
     btn.disabled = true;
     btn.innerText = 'LOCKED';
     setStatus('⏸ Someone is answering...', 'var(--muted)');
-  } else if (isOpen && myStatus === 'waiting' && globalBuzzerEnabled && !hasAnsweredWrongThisQuestion) {
+  } else if (canBuzz()) {
     btn.disabled = false;
     btn.innerText = 'BUZZ!';
     setStatus('🔴 BUZZ NOW!', 'var(--green)');
   } else {
     btn.disabled = true;
     btn.innerText = 'WAIT';
-    setStatus('Waiting...', 'var(--muted)');
+    setStatus(roundStarted?'Wait for the next question':'Waiting for the host to start', 'var(--muted)');
   }
 }
 
 function buzz() {
-  if (!isOpen || myStatus !== 'waiting' || !globalBuzzerEnabled || hasAnsweredWrongThisQuestion) {
+  if (!canBuzz()) {
     console.log('Buzz blocked:', { isOpen, myStatus, globalBuzzerEnabled, hasAnsweredWrongThisQuestion });
     return;
   }
+  gameSound.unlock().then(ok=>{if(ok)gameSound.play('buzz');});
   if (navigator.vibrate) navigator.vibrate([60,20,60]);
-  myStatus = 'buzzed';
+  myStatus = 'buzz_pending';
   updateBuzzerUI();
-  if (ch) ch.send({ type:'broadcast', event:'buzz', payload:{ id:myId, name:myName, avatar:myAvatar }});
+  if(!ch){myStatus='waiting';updateBuzzerUI();showToast('Not connected. Try again.');return;}
+  ch.send({ type:'broadcast', event:'buzz', payload:{ id:myId, name:myName, avatar:myAvatar }}).then(result=>{if(result!=='ok'&&myStatus==='buzz_pending'){myStatus='waiting';updateBuzzerUI();showToast('Buzz not sent. Try again.');}}).catch(()=>{if(myStatus==='buzz_pending'){myStatus='waiting';updateBuzzerUI();}});
+  setTimeout(()=>{if(myStatus==='buzz_pending'){myStatus='waiting';updateBuzzerUI();showToast('Waiting for host confirmation. Try again if buzzers are open.');}},3000);
 }
 
 function updateScore(newScore) {
@@ -1317,60 +1376,17 @@ function scheduleReconnect() {
 }
 
 async function verifyRoomBeforeJoining(code) {
-  try {
-    const { data, error } = await sb.from('game_rooms').select('room_code,is_active').eq('room_code',code).maybeSingle();
-    if (error || !data) return false;
-    return data.is_active === true;
-  } catch(e) { return false; }
+  const {data,error}=await sb.from('game_sessions').select('status,game_type').eq('room_code',code).maybeSingle();
+  if(error)throw error;
+  return !!data&&data.game_type==='final_round'&&['waiting','active'].includes(data.status);
 }
-
-// Check if room is still active and kick player if not
-async function checkRoomActive() {
-  if (!roomCode || !myId) return;
-  
-  try {
-    const { data, error } = await sb
-      .from('game_rooms')
-      .select('is_active')
-      .eq('room_code', roomCode)
-      .maybeSingle();
-    
-    // If room doesn't exist or is inactive, kick player back to login
-    if (error || !data || !data.is_active) {
-      console.log('[RoomValidity] Room is no longer active, kicking player');
-      roomActive = false;
-      showToast('⚠️ The game room is no longer active. Redirecting to join screen...', 3000);
-      
-      // Clean up
-      if (ch) { try { await sb.removeChannel(ch); } catch(e) {} ch = null; }
-      stopHeartbeat();
-      if (timerInterval) clearInterval(timerInterval);
-      
-      // Reset to join screen
-      clearIdentity();
-      document.getElementById('joinScreen').style.display = 'flex';
-      document.getElementById('gameScreen').style.display = 'none';
-      document.getElementById('roomInput').value = '';
-      document.getElementById('nameInput').value = '';
-      document.querySelectorAll('.avatar-opt').forEach((o,i) => o.classList.toggle('selected', i===0));
-      myAvatar = '😎';
-      setVerifyUI('idle');
-      goToStep(1);
-      roomVerified = false;
-      roomCode = null;
-      myId = null;
-      
-      // Stop polling
-      if (roomValidityInterval) { clearInterval(roomValidityInterval); roomValidityInterval = null; }
-      
-      // Show error message
-      const errorEl = document.getElementById('joinError');
-      if (errorEl) errorEl.textContent = 'The game room has ended. Please join a new game.';
-    }
-  } catch (err) {
-    console.error('[RoomValidity] Error checking room:', err);
-    // Don't kick on network errors, just retry later
-  }
+async function checkRoomActive(){
+  if(!roomCode||!myId)return;
+  const code=roomCode,gen=connectionGeneration;
+  try{const valid=await verifyRoomBeforeJoining(code);
+    if(gen!==connectionGeneration||roomCode!==code)return;
+    if(!valid){resetToJoinScreen();document.getElementById('joinError').textContent='Game ended. Enter the new room code.';}
+  }catch(e){console.warn('Room check temporarily unavailable',e);}
 }
 
 function startRoomValidityPoll() {
@@ -1390,13 +1406,18 @@ function saveIdentity()  { try { localStorage.setItem('fr_identity', JSON.string
 function loadIdentity()  { try { const s=localStorage.getItem('fr_identity'); return s?JSON.parse(s):null; } catch(e){return null;} }
 function clearIdentity() { try { localStorage.removeItem('fr_identity'); } catch(e) {} }
 
+let connectionGeneration=0;
 function resetToJoinScreen(newRoomCode = null) {
-  if (ch) { try { sb.removeChannel(ch); } catch(e) {} ch = null; }
+  connectionGeneration++;currentVerifyCode=null;_pendingResume=null;hideWelcomeBack();
+  const old=ch;ch=null;if(old){try{sb.removeChannel(old);}catch(e){}}
+  updateConnectionBadge('disconnected','Join a game');
+  document.getElementById('joinBtn').disabled=false;document.getElementById('joinBtn').textContent='Join game →';
+  const url=new URL(location.href);if(newRoomCode)url.searchParams.set('room',newRoomCode);else url.searchParams.delete('room');history.replaceState(null,'',url.href);
   cancelReconnect(); stopHeartbeat(); stopRoomValidityPoll();
   if (timerInterval) clearInterval(timerInterval);
   clearIdentity();
   myId=null; myName=''; myAvatar='😎'; myScore=0; roomCode=null;
-  isOpen=false; myStatus='waiting'; globalBuzzerEnabled=true; roomVerified=false;
+  isOpen=false; myStatus='waiting'; globalBuzzerEnabled=false; roomVerified=false;roundStarted=false;questionLive=false;updateBuzzerUI();
   hasAnsweredWrongThisQuestion = false;
   roomActive = true;
 
@@ -1420,15 +1441,17 @@ function resetToJoinScreen(newRoomCode = null) {
 }
 
 function subscribeChannel() {
-  if (ch) { try { sb.removeChannel(ch); } catch(e) {} ch = null; }
+  const generation=++connectionGeneration;
+  const previous=ch;ch=null;if(previous){try{sb.removeChannel(previous);}catch(e){}}
   stopHeartbeat();
   if (!roomCode) return;
 
   verifyRoomBeforeJoining(roomCode).then(async (isValid) => {
+    if(generation!==connectionGeneration)return;
     if (!isValid) {
       updateConnectionBadge('error','❌ Room not available');
       showToast('This room is no longer active.', 3000);
-      setTimeout(()=>resetToJoinScreen(), 2000);
+      resetToJoinScreen();document.getElementById('joinError').textContent='Game ended. Enter the new room code.';
       return;
     }
 
@@ -1437,35 +1460,37 @@ function subscribeChannel() {
       'next_question','reset_buzzers','reset_for_next_question','buzzers_reopen',
       'buzzer_toggle','eliminated','round_ended','timer_start','state_sync',
       'full_game_reset','player_list_update','host_requesting_rejoin'];
-    evts.forEach(ev => ch.on('broadcast',{event:ev},({payload})=>handleEvent(ev,payload)));
+    evts.forEach(ev => ch.on('broadcast',{event:ev},({payload})=>{if(generation===connectionGeneration)handleEvent(ev,payload);}));
 
     let subTimeout = setTimeout(()=>{
-      if (ch && ch.state !== 'subscribed') { updateConnectionBadge('error','⏰ Timeout'); showToast('Connection timeout.',3000); resetToJoinScreen(); }
+      if (generation===connectionGeneration && ch && ch.state !== 'joined') { updateConnectionBadge('error','⏰ Timeout'); showToast('Connection timeout.',3000); resetToJoinScreen(); }
     }, 10000);
 
     ch.subscribe(async (status) => {
       clearTimeout(subTimeout);
+      if(generation!==connectionGeneration)return;
       if (status === 'SUBSCRIBED') {
         cancelReconnect();
         updateConnectionBadge('connected','● Connected');
         try {
           await ch.send({type:'broadcast',event:'player_join',payload:{id:myId,name:myName,avatar:myAvatar,timestamp:Date.now()}});
+          if(generation!==connectionGeneration)return;
           document.getElementById('joinScreen').style.display = 'none';
           document.getElementById('gameScreen').style.display = 'flex';
           document.getElementById('myAvatarDisplay').innerText = myAvatar;
           document.getElementById('myNameDisplay').innerText   = myName;
           document.getElementById('myScoreDisplay').innerText  = myScore;
           document.getElementById('roomCodeDisplay').innerText = `Room: ${roomCode}`;
-          startHeartbeat(); saveIdentity();
+          updateBuzzerUI();startHeartbeat(); saveIdentity();
           showToast(`✅ Joined room: ${roomCode}`, 2000);
         } catch(err) { console.error('Join failed:',err); resetToJoinScreen(); }
       } else if (status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED') {
-        stopHeartbeat();
+        isOpen=false;questionLive=false;roundStarted=false;updateBuzzerUI();stopHeartbeat();
         updateConnectionBadge('disconnected','⚠ Disconnected');
         scheduleReconnect();
       }
     });
-  }).catch(err => { console.error(err); resetToJoinScreen(); });
+  }).catch(err => {console.error(err);if(generation===connectionGeneration)scheduleReconnect();});
 }
 
 function handleEvent(event, payload) {
@@ -1475,6 +1500,7 @@ function handleEvent(event, payload) {
       resetToJoinScreen(payload?.newRoomCode || null);
       break;
     case 'round_started':
+      roundStarted=true;questionLive=false;isOpen=false;
       if(myStatus!=='eliminated'){
         myStatus='waiting';
         isOpen=false;
@@ -1488,7 +1514,10 @@ function handleEvent(event, payload) {
       }
       break;
     case 'question_open':
+      if(!roundStarted||payload?.roundStarted!==true)break;
+      questionLive=true;
       if(myStatus!=='eliminated'){
+        hasAnsweredWrongThisQuestion=false;
         myStatus='waiting';
         isOpen=true;
         globalBuzzerEnabled=true;
@@ -1513,6 +1542,7 @@ function handleEvent(event, payload) {
     case 'correct':
       isOpen=false; // always close regardless of who answered
       if(payload.playerId===myId){
+        gameSound.play('correct');
         updateScore(payload.newScore);
         myStatus='correct';
         setStatus(`✅ +${payload.points||100} pts!`,'var(--gold)');
@@ -1526,6 +1556,7 @@ function handleEvent(event, payload) {
       break;
     case 'wrong':
       if(payload.playerId===myId){
+        gameSound.play('wrong');
         myStatus='wrong';
         hasAnsweredWrongThisQuestion = true;
         setStatus('❌ Wrong! Locked out for this question','var(--red)');
@@ -1547,6 +1578,7 @@ function handleEvent(event, payload) {
       updateBuzzerUI();
       break;
     case 'buzzers_reopen':
+      if(!roundStarted||!questionLive)break;
       if(myStatus!=='eliminated' && !hasAnsweredWrongThisQuestion){
         isOpen=true;
         myStatus='waiting';
@@ -1556,6 +1588,7 @@ function handleEvent(event, payload) {
       }
       break;
     case 'reset_buzzers':
+      if(!roundStarted||!questionLive)break;
       isOpen=true; // always update open state regardless of this player's wrong-answer status
       if(myStatus!=='eliminated' && !hasAnsweredWrongThisQuestion){
         myStatus='waiting';
@@ -1566,6 +1599,7 @@ function handleEvent(event, payload) {
       break;
     case 'next_question':
     case 'reset_for_next_question':
+      questionLive=false;isOpen=false;
       if(myStatus==='eliminated'){
         hideCorrectPlayerOverlay();
         break;
@@ -1600,7 +1634,7 @@ function handleEvent(event, payload) {
       }
       break;
     case 'round_ended':
-      isOpen=false;
+      roundStarted=false;questionLive=false;isOpen=false;
       hideCorrectPlayerOverlay();
       hideOptions();
       const tied=payload.tied;
@@ -1633,7 +1667,8 @@ function handleEvent(event, payload) {
       break;
     case 'state_sync':
       if(payload.playerId===myId){
-        myStatus=payload.status||'waiting';
+        roundStarted=payload.roundStarted===true;questionLive=roundStarted&&payload.questionInProgress===true;isOpen=false;
+        myStatus=payload.isEliminated?'eliminated':questionLive?(payload.status||'waiting'):'waiting';
         if(payload.score!==undefined) updateScore(payload.score);
         if(payload.isEliminated){
           myStatus='eliminated';
@@ -1641,12 +1676,12 @@ function handleEvent(event, payload) {
           document.getElementById('questionBox').innerText='⚡ You have been eliminated!';
           hideOptions();
           isOpen=false;
-        } else if(payload.questionText){
+        } else if(questionLive&&payload.questionText){
           document.getElementById('questionBox').innerText=payload.questionText;
           if(payload.questionOptions?.length) showOptions(payload.questionOptions);
-          isOpen=payload.isQuestionOpen||false;
-        }
-        globalBuzzerEnabled=true;
+          isOpen=payload.isQuestionOpen===true;
+        } else {hideOptions();document.getElementById('questionBox').innerText=roundStarted?'Wait for the next question':'Waiting for the host to start';}
+        globalBuzzerEnabled=questionLive&&payload.buzzerEnabled===true;
         updateBuzzerUI();
         updateConnectionBadge('connected','● Reconnected ✓');
         showToast('✅ Back in the game!',2500);
@@ -1678,7 +1713,7 @@ let _pendingResume = null; // identity object awaiting user confirmation
   const roomMatches = saved && (!urlRoom || saved.roomCode === urlRoom);
 
   if (isFresh && roomMatches && saved.myId && saved.roomCode) {
-    const stillActive = await verifyRoomBeforeJoining(saved.roomCode);
+    const stillActive = await verifyRoomBeforeJoining(saved.roomCode).catch(()=>false);
     if (stillActive) {
       _pendingResume = saved;
       showWelcomeBack(saved);
@@ -1715,7 +1750,7 @@ function confirmWelcomeBack() {
   roomCode = identity.roomCode;
   myScore = identity.myScore || 0;
   myStatus = 'waiting'; // host's state_sync on rejoin will correct this if needed
-  isOpen = false; globalBuzzerEnabled = true; hasAnsweredWrongThisQuestion = false;
+  isOpen=false;globalBuzzerEnabled=false;hasAnsweredWrongThisQuestion=false;roundStarted=false;questionLive=false;hideOptions();updateBuzzerUI();
   roomVerified = true; roomActive = true;
 
   saveIdentity();
