@@ -1089,15 +1089,15 @@ async function verifyRoom(code) {
   setVerifyUI('verifying');
   try {
     const { data, error } = await sb
-      .from('game_rooms')
-      .select('room_code, is_active')
+      .from('game_sessions')
+      .select('room_code,status,game_type')
       .eq('room_code', code)
       .maybeSingle();
 
     if (currentVerifyCode !== code) return;
 
     if (error || !data) { setVerifyUI('not-found'); roomVerified = false; return; }
-    if (!data.is_active) { setVerifyUI('inactive'); roomVerified = false; return; }
+    if (data.game_type!=='final_round'||!['waiting','active'].includes(data.status)) { setVerifyUI('inactive'); roomVerified = false; return; }
 
     roomVerified = true;
     setVerifyUI('ok');
@@ -1154,8 +1154,8 @@ async function joinGame() {
 
   try {
     const { data: roomData, error: roomError } = await sb
-      .from('game_rooms')
-      .select('room_code, is_active, player_count')
+      .from('game_sessions')
+      .select('room_code,status,game_type')
       .eq('room_code', room)
       .maybeSingle();
 
@@ -1164,7 +1164,7 @@ async function joinGame() {
       joinBtn.disabled = false; joinBtn.textContent = '⚡ Enter Final Round';
       roomVerified = false; goToStep(1); setVerifyUI('not-found'); return;
     }
-    if (!roomData.is_active) {
+    if (roomData.game_type!=='final_round'||!['waiting','active'].includes(roomData.status)) {
       errorEl.textContent = '❌ Game has ended.';
       joinBtn.disabled = false; joinBtn.textContent = '⚡ Enter Final Round';
       roomVerified = false; goToStep(1); setVerifyUI('inactive'); return;
@@ -1182,7 +1182,7 @@ async function joinGame() {
     saveIdentity();
     subscribeChannel();
     startRoomValidityPoll(); // Start polling to check if room remains active
-    sb.from('game_rooms').update({ player_count: (roomData.player_count || 0) + 1 }).eq('room_code', room).catch(()=>{});
+
     setTimeout(() => { if (joinBtn && joinBtn.disabled) { joinBtn.disabled = false; joinBtn.textContent = '⚡ Enter Final Round'; }}, 10000);
   } catch(err) {
     console.error('Join error:', err);
@@ -1374,60 +1374,17 @@ function scheduleReconnect() {
 }
 
 async function verifyRoomBeforeJoining(code) {
-  try {
-    const { data, error } = await sb.from('game_rooms').select('room_code,is_active').eq('room_code',code).maybeSingle();
-    if (error || !data) return false;
-    return data.is_active === true;
-  } catch(e) { return false; }
+  const {data,error}=await sb.from('game_sessions').select('status,game_type').eq('room_code',code).maybeSingle();
+  if(error)throw error;
+  return !!data&&data.game_type==='final_round'&&['waiting','active'].includes(data.status);
 }
-
-// Check if room is still active and kick player if not
-async function checkRoomActive() {
-  if (!roomCode || !myId) return;
-  
-  try {
-    const { data, error } = await sb
-      .from('game_rooms')
-      .select('is_active')
-      .eq('room_code', roomCode)
-      .maybeSingle();
-    
-    // If room doesn't exist or is inactive, kick player back to login
-    if (error || !data || !data.is_active) {
-      console.log('[RoomValidity] Room is no longer active, kicking player');
-      roomActive = false;
-      showToast('⚠️ The game room is no longer active. Redirecting to join screen...', 3000);
-      
-      // Clean up
-      if (ch) { try { await sb.removeChannel(ch); } catch(e) {} ch = null; }
-      stopHeartbeat();
-      if (timerInterval) clearInterval(timerInterval);
-      
-      // Reset to join screen
-      clearIdentity();
-      document.getElementById('joinScreen').style.display = 'flex';
-      document.getElementById('gameScreen').style.display = 'none';
-      document.getElementById('roomInput').value = '';
-      document.getElementById('nameInput').value = '';
-      document.querySelectorAll('.avatar-opt').forEach((o,i) => o.classList.toggle('selected', i===0));
-      myAvatar = '😎';
-      setVerifyUI('idle');
-      goToStep(1);
-      roomVerified = false;
-      roomCode = null;
-      myId = null;
-      
-      // Stop polling
-      if (roomValidityInterval) { clearInterval(roomValidityInterval); roomValidityInterval = null; }
-      
-      // Show error message
-      const errorEl = document.getElementById('joinError');
-      if (errorEl) errorEl.textContent = 'The game room has ended. Please join a new game.';
-    }
-  } catch (err) {
-    console.error('[RoomValidity] Error checking room:', err);
-    // Don't kick on network errors, just retry later
-  }
+async function checkRoomActive(){
+  if(!roomCode||!myId)return;
+  const code=roomCode,gen=connectionGeneration;
+  try{const valid=await verifyRoomBeforeJoining(code);
+    if(gen!==connectionGeneration||roomCode!==code)return;
+    if(!valid){resetToJoinScreen();document.getElementById('joinError').textContent='Game ended. Enter the new room code.';}
+  }catch(e){console.warn('Room check temporarily unavailable',e);}
 }
 
 function startRoomValidityPoll() {
@@ -1447,8 +1404,13 @@ function saveIdentity()  { try { localStorage.setItem('fr_identity', JSON.string
 function loadIdentity()  { try { const s=localStorage.getItem('fr_identity'); return s?JSON.parse(s):null; } catch(e){return null;} }
 function clearIdentity() { try { localStorage.removeItem('fr_identity'); } catch(e) {} }
 
+let connectionGeneration=0;
 function resetToJoinScreen(newRoomCode = null) {
-  if (ch) { try { sb.removeChannel(ch); } catch(e) {} ch = null; }
+  connectionGeneration++;currentVerifyCode=null;_pendingResume=null;hideWelcomeBack();
+  const old=ch;ch=null;if(old){try{sb.removeChannel(old);}catch(e){}}
+  updateConnectionBadge('disconnected','Join a game');
+  document.getElementById('joinBtn').disabled=false;document.getElementById('joinBtn').textContent='Join game →';
+  const url=new URL(location.href);if(newRoomCode)url.searchParams.set('room',newRoomCode);else url.searchParams.delete('room');history.replaceState(null,'',url.href);
   cancelReconnect(); stopHeartbeat(); stopRoomValidityPoll();
   if (timerInterval) clearInterval(timerInterval);
   clearIdentity();
@@ -1477,15 +1439,17 @@ function resetToJoinScreen(newRoomCode = null) {
 }
 
 function subscribeChannel() {
-  if (ch) { try { sb.removeChannel(ch); } catch(e) {} ch = null; }
+  const generation=++connectionGeneration;
+  const previous=ch;ch=null;if(previous){try{sb.removeChannel(previous);}catch(e){}}
   stopHeartbeat();
   if (!roomCode) return;
 
   verifyRoomBeforeJoining(roomCode).then(async (isValid) => {
+    if(generation!==connectionGeneration)return;
     if (!isValid) {
       updateConnectionBadge('error','❌ Room not available');
       showToast('This room is no longer active.', 3000);
-      setTimeout(()=>resetToJoinScreen(), 2000);
+      resetToJoinScreen();document.getElementById('joinError').textContent='Game ended. Enter the new room code.';
       return;
     }
 
@@ -1494,19 +1458,21 @@ function subscribeChannel() {
       'next_question','reset_buzzers','reset_for_next_question','buzzers_reopen',
       'buzzer_toggle','eliminated','round_ended','timer_start','state_sync',
       'full_game_reset','player_list_update','host_requesting_rejoin'];
-    evts.forEach(ev => ch.on('broadcast',{event:ev},({payload})=>handleEvent(ev,payload)));
+    evts.forEach(ev => ch.on('broadcast',{event:ev},({payload})=>{if(generation===connectionGeneration)handleEvent(ev,payload);}));
 
     let subTimeout = setTimeout(()=>{
-      if (ch && ch.state !== 'subscribed') { updateConnectionBadge('error','⏰ Timeout'); showToast('Connection timeout.',3000); resetToJoinScreen(); }
+      if (generation===connectionGeneration && ch && ch.state !== 'joined') { updateConnectionBadge('error','⏰ Timeout'); showToast('Connection timeout.',3000); resetToJoinScreen(); }
     }, 10000);
 
     ch.subscribe(async (status) => {
       clearTimeout(subTimeout);
+      if(generation!==connectionGeneration)return;
       if (status === 'SUBSCRIBED') {
         cancelReconnect();
         updateConnectionBadge('connected','● Connected');
         try {
           await ch.send({type:'broadcast',event:'player_join',payload:{id:myId,name:myName,avatar:myAvatar,timestamp:Date.now()}});
+          if(generation!==connectionGeneration)return;
           document.getElementById('joinScreen').style.display = 'none';
           document.getElementById('gameScreen').style.display = 'flex';
           document.getElementById('myAvatarDisplay').innerText = myAvatar;
@@ -1522,7 +1488,7 @@ function subscribeChannel() {
         scheduleReconnect();
       }
     });
-  }).catch(err => { console.error(err); resetToJoinScreen(); });
+  }).catch(err => {console.error(err);if(generation===connectionGeneration)scheduleReconnect();});
 }
 
 function handleEvent(event, payload) {
@@ -1738,7 +1704,7 @@ let _pendingResume = null; // identity object awaiting user confirmation
   const roomMatches = saved && (!urlRoom || saved.roomCode === urlRoom);
 
   if (isFresh && roomMatches && saved.myId && saved.roomCode) {
-    const stillActive = await verifyRoomBeforeJoining(saved.roomCode);
+    const stillActive = await verifyRoomBeforeJoining(saved.roomCode).catch(()=>false);
     if (stillActive) {
       _pendingResume = saved;
       showWelcomeBack(saved);
