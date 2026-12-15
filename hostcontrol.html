@@ -1183,6 +1183,8 @@ let usedQIds = new Set();
 let qCounter = 0;
 let availableQuestions = [];
 let gameStarted = false;
+let questionEpoch=0, questionInProgress=false, reopenTimer=null;
+function cancelQuestionTimers(){questionEpoch++;if(reopenTimer){clearTimeout(reopenTimer);reopenTimer=null;}}
 
 // UI Elements
 const loadingScreen = document.getElementById('loadingScreen');
@@ -1599,6 +1601,8 @@ function renderQList() {
 }
 
 function selectQuestion(id) {
+  if(questionInProgress){toast('Finish or reveal the current question first.');return;}
+  cancelQuestionTimers();
   selectedQ = allQuestions.find(q => q.id === id);
   if (selectedQ) {
     document.getElementById('qPickLabel').innerText = selectedQ.question_text.substring(0, 50) + '…';
@@ -1630,6 +1634,7 @@ function renderSelectedQDisplay() {
 }
 
 function fireQuestion(id) {
+  if(questionInProgress){toast('Finish or reveal the current question first.');return;}
   selectQuestion(id);
   setTimeout(() => openQuestion(), 100);
 }
@@ -2044,6 +2049,8 @@ function shuffleArray(array) {
 }
 
 function randomQuestion() {
+  if(questionInProgress){toast('Finish or reveal the current question first.');return;}
+  cancelQuestionTimers();
   if (!gameStarted) {
     toast('Please start the round first using START ROUND button!');
     return;
@@ -2104,6 +2111,8 @@ function openQuestion() {
     return;
   }
   
+  if(questionInProgress){toast('This question is already live. Use Reset Buzzers if needed.');return;}
+  cancelQuestionTimers();questionInProgress=true;
   isOpen = true;
   buzzedId = null;
   locked.clear();
@@ -2135,9 +2144,10 @@ function openQuestion() {
 }
 
 function resetBuzzers() {
-  if (!selectedQ) return;
+  if (!selectedQ||!gameStarted||!questionInProgress) return;
+  cancelQuestionTimers();
   buzzedId = null;
-  locked.clear();
+  // Keep incorrect-answer locks until the next question.
   isOpen = true;
   buzzerEnabled = true;
   players.forEach((p, id) => {
@@ -2177,7 +2187,9 @@ function markCorrect() {
   isOpen = false;
   renderAll();
   toast(`✅ +${points} points!`);
-  setTimeout(() => broadcast('reset_for_next_question', {}), 500);
+  questionInProgress=false;cancelQuestionTimers();
+  const epoch=questionEpoch;
+  setTimeout(() => {if(epoch===questionEpoch&&gameStarted)broadcast('reset_for_next_question', {});}, 500);
   persistQuestionState();
 }
 
@@ -2199,9 +2211,11 @@ function markWrong() {
   
   const remaining = Array.from(players.keys()).filter(id => !locked.has(id) && !eliminated.has(id));
   if (remaining.length > 0) {
-    setTimeout(() => {
+    const epoch=questionEpoch;
+    reopenTimer=setTimeout(() => {
+      reopenTimer=null;
+      if(epoch!==questionEpoch||!gameStarted||!questionInProgress||buzzedId||!buzzerEnabled)return;
       isOpen = true;
-      buzzerEnabled = true;
       broadcast('buzzers_reopen', {});
       toast('🔔 Buzzers re-opened');
     }, 3000);
@@ -2233,7 +2247,9 @@ function revealAnswer() {
   broadcast('player_list_update', { players: Array.from(players.values()) });
   renderAll();
   toast(`🛑 Answer revealed: ${letters[correctIdx]} — no points awarded`);
-  setTimeout(() => broadcast('reset_for_next_question', {}), 4000);
+  questionInProgress=false;cancelQuestionTimers();
+  const epoch=questionEpoch;
+  setTimeout(() => {if(epoch===questionEpoch&&gameStarted)broadcast('reset_for_next_question', {});}, 4000);
   persistQuestionState();
 }
 
@@ -2407,6 +2423,7 @@ function fohShowLeaderboard() {
 }
 
 function resetAllScores() {
+  if(questionInProgress){toast('Finish or reveal the current question first.');return;}
   if (!confirm('Reset ALL player scores to 0? This cannot be undone.')) return;
   players.forEach(p => { p.score = 0; p.status = 'waiting'; });
   locked.clear();
@@ -2443,17 +2460,12 @@ function fohEndRound() {
     toast(`🏁 Round ended! Winner: ${sorted[0].name}`);
   }
 
-  gameStarted = false;
+  gameStarted = false;questionInProgress=false;isOpen=false;buzzedId=null;cancelQuestionTimers();
+  ['openBuzzBtn','resetBuzzBtn','correctBtn','wrongBtn','revealBtn'].forEach(id=>document.getElementById(id).disabled=true);
 }
 
 async function newRoomCode() {
-  if (!confirm('Generate new room code? All players must re-join.')) return;
-  const code = 'FR' + Math.random().toString(36).substring(2, 6).toUpperCase();
-  broadcast('full_game_reset', { newRoomCode: code });
-  await clearPersistedPlayers();
-  await sb.from('game_rooms').delete().neq('room_code', code);
-  await sb.from('game_rooms').upsert({ room_code: code, is_active: true, control_id: 'hc_' + Date.now(), created_at: new Date() });
-  setTimeout(() => connectRoom(code), 600);
+  if(confirm('Open Room Manager to create another Buzzer room? Existing rooms will be preserved.')) window.location.href='/room-manager.html';
 }
 
 async function fullReset() {
