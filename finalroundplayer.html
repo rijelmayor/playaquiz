@@ -20,12 +20,12 @@
       --amber: #f97316;
       --green: #22d3a0;
       --green-dim: rgba(34,211,160,0.15);
-      --red: #f43f5e;
+      --red: #fda4af;
       --red-dim: rgba(244,63,94,0.15);
       --violet: #a78bfa;
       --blue: #6366f1;
       --text: #f0eeff;
-      --muted: rgba(240,238,255,0.4);
+      --muted: #c4c2dc;
       --shadow-lg: 0 20px 60px rgba(0,0,0,0.6), 0 8px 24px rgba(0,0,0,0.4);
       --shadow-gold: 0 0 40px rgba(245,200,66,0.2), 0 0 80px rgba(245,200,66,0.1);
     }
@@ -169,7 +169,7 @@
       outline: none; transition: all 0.3s ease;
       caret-color: var(--gold);
     }
-    .room-code-input::placeholder { color: rgba(240,238,255,0.2); letter-spacing: 3px; font-size: 16px; }
+    .room-code-input::placeholder { color: #b4b4d0; letter-spacing: 3px; font-size: 16px; }
     .room-code-input:focus {
       border-color: rgba(245,200,66,0.5);
       background: rgba(245,200,66,0.04);
@@ -557,7 +557,7 @@
     .score-label { font-size: 8px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
 
     .show-categories-btn {
-      background: var(--violet);
+      background: #6d28d9;
       border: none;
       border-radius: 20px;
       padding: 6px 12px;
@@ -729,7 +729,17 @@
     }
     @keyframes toastIn  { from { opacity:0; transform: translateX(-50%) translateY(16px); } }
     @keyframes toastOut { to   { opacity:0; transform: translateX(-50%) translateY(8px); } }
-  </style>
+  /* Preserve the gold/violet arena theme while making all states readable. */
+html { color-scheme:dark; }
+.join-card { background:#17152b; border-color:#77728e; }
+.room-code-input,.text-input { background:#100f20; color:#f0eeff; border-color:#8884a3; }
+.room-code-input::placeholder,.text-input::placeholder { color:#bfc0da; opacity:1; }
+.btn-primary:disabled { opacity:1; background:#39364e; color:#ddd9f2; }
+.buzzer-btn:disabled:not(.buzzed-state) { color:#d1cfe6; border-color:#77728e; }
+.buzzer-btn:not(:disabled) { background:linear-gradient(145deg,#be123c,#881337); color:#fff; }
+.show-categories-btn,.show-categories-btn:hover { background:#6d28d9; color:#fff; }
+:focus-visible { outline:3px solid #f5c842; outline-offset:3px; }
+</style>
 </head>
 <body>
 
