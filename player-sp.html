@@ -10,7 +10,7 @@
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
-      background: transparent !important;
+      background: transparent; isolation: isolate; color-scheme: dark;
       font-family: 'Space Grotesk', sans-serif;
       color: #fff;
       min-height: 100vh;
@@ -23,7 +23,7 @@
       background-size: cover;
       background-position: center center;
       background-repeat: no-repeat;
-      z-index: -2;
+      z-index: -2; pointer-events: none;
       opacity: 0;
       transition: opacity 0.8s ease;
     }
@@ -35,7 +35,7 @@
       opacity: 0;
       transition: opacity 0.8s ease;
       pointer-events: none;
-      background: radial-gradient(ellipse at center, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.6) 80%, rgba(0,0,0,0.8) 100%);
+      background: rgba(6,10,20,0.65);
     }
     #brandingBgOverlay.active { opacity: 1; }
     
@@ -75,7 +75,7 @@
     }
     .progress-bar { height: 8px; background: rgba(255,255,255,0.1); border-radius: 10px; overflow: hidden; margin: 8px 0; }
     .progress-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #10b981); border-radius: 10px; transition: width 0.3s ease; }
-    .progress-text { display: flex; justify-content: space-between; font-size: 12px; color: rgba(255,255,255,0.5); }
+    .progress-text { display: flex; justify-content: space-between; font-size: 12px; color: #c2cee0; }
     .question-card {
       background: rgba(0, 0, 0, 0.3);
       backdrop-filter: blur(12px);
@@ -96,7 +96,7 @@
       justify-content: space-between;
       border: 1px solid rgba(255,255,255,0.03);
     }
-    .timer-label { font-size: 12px; color: rgba(255,255,255,0.5); }
+    .timer-label { font-size: 12px; color: #c2cee0; }
     .timer-value { font-family: 'JetBrains Mono', monospace; font-size: 24px; font-weight: 700; color: #f59e0b; }
     .question-text { font-size: 20px; font-weight: 700; line-height: 1.4; margin-bottom: 24px; }
     .options-list { display: flex; flex-direction: column; gap: 12px; }
@@ -173,7 +173,7 @@
     .start-info-icon { font-size: 24px; }
     .start-info-text { flex: 1; }
     .start-info-title { font-weight: 700; margin-bottom: 4px; }
-    .start-info-desc { font-size: 12px; color: rgba(255,255,255,0.5); }
+    .start-info-desc { font-size: 12px; color: #c2cee0; }
     .start-btn {
       background: linear-gradient(135deg, #10b981, #059669);
       border: none;
@@ -348,8 +348,8 @@
       text-align: center;
     }
     .join-logo { font-size: 36px; font-weight: 800; margin-bottom: 8px; }
-    .join-logo span { color: #3b82f6; }
-    .join-sub { font-size: 14px; color: rgba(255,255,255,0.5); margin-bottom: 24px; }
+    .join-logo span { color: #93c5fd; }
+    .join-sub { font-size: 14px; color: #c2cee0; margin-bottom: 24px; }
     .join-input {
       background: rgba(255,255,255,0.05);
       border: 1px solid rgba(255,255,255,0.08);
@@ -363,11 +363,11 @@
       backdrop-filter: blur(4px);
     }
     .join-input:focus {
-      border-color: #3b82f6;
+      border-color: #93c5fd;
       outline: none;
       box-shadow: 0 0 0 3px rgba(59,130,246,0.15);
     }
-    .join-input::placeholder { color: rgba(255,255,255,0.3); }
+    .join-input::placeholder { color: #a8b8d0; }
     .avatar-grid {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
@@ -433,7 +433,29 @@
       margin-top: 8px;
       border: 1px solid rgba(255,255,255,0.04);
     }
-  </style>
+  /* Readability: opaque content surfaces remain legible over any event artwork. */
+html { background:#080f1d; color-scheme:dark; }
+.join-card,.question-card,.completion-card,.header,.progress-section { background:#111c30; color:#f8fafc; border-color:#53657e; }
+.start-info,.final-stats,.timer-bar,.prize-popup,.completion-message { background:#0b1526; color:#f8fafc; border-color:#53657e; }
+.join-input { background:#0b1526; color:#f8fafc; border:1px solid #8294af; }
+.join-input::placeholder { color:#a8b8d0; opacity:1; }
+.join-input:-webkit-autofill { -webkit-text-fill-color:#f8fafc; -webkit-box-shadow:0 0 0 1000px #0b1526 inset; caret-color:#f8fafc; }
+.join-sub,.progress-text,.timer-label,.start-info-desc,.final-stat-label,.completion-score-display { color:#c2cee0; }
+.avatar-opt,.option-btn { background:#20304a; color:#f8fafc; border-color:#8294af; }
+.avatar-opt.selected { background:#244b79; border-color:#93c5fd; }
+.option-letter { background:#294974; color:#fff; }
+.option-btn.disabled,.option-btn:disabled { opacity:1; background:#19283d; color:#c2cee0; border-color:#53657e; }
+.btn,.next-btn { background:#1d4ed8; color:#fff; }
+.btn-secondary { background:#20304a; border-color:#8294af; }
+.start-btn { background:#047857; color:#fff; }
+.btn:disabled,.start-btn:disabled,.next-btn:disabled { background:#334155; color:#e2e8f0; cursor:not-allowed; }
+.error-msg { color:#fda4af; }
+.feedback-correct { background:#103a2e; color:#a7f3d0; border-color:#34d399; }
+.feedback-wrong { background:#441e2d; color:#fecdd3; border-color:#fb7185; }
+.conn-status,.timezone-badge { background:#101c30; color:#e2e8f0; border-color:#53657e; }
+:focus-visible { outline:3px solid #fbbf24; outline-offset:3px; }
+@media(max-width:420px){ .join-card,.question-card{padding:24px 16px;} .avatar-grid{grid-template-columns:repeat(5,minmax(0,1fr));} .avatar-opt{font-size:24px;padding:6px;} .option-btn{padding:12px;} }
+</style>
 </head>
 <body>
 
@@ -447,7 +469,7 @@
       <div class="join-sub">Self-Paced Quiz Challenge</div><p style="font-size:13px;line-height:1.5;margin:10px 0">1. Enter room code and name. 2. Choose an avatar. 3. Join when the host activates the game.</p>
       <input type="text" id="roomInput" class="join-input" placeholder="Room Code" maxlength="8" autocomplete="off">
       <input type="text" id="nameInput" class="join-input" placeholder="Your Name" maxlength="20">
-      <div style="font-size: 12px; color: rgba(255,255,255,0.5); margin: 16px 0 8px; text-align: left;">Choose Avatar</div>
+      <div style="font-size: 12px; color: #c2cee0; margin: 16px 0 8px; text-align: left;">Choose Avatar</div>
       <div class="avatar-grid" id="avatarGrid"></div>
       <button class="btn" id="joinBtn" onclick="joinGame()">🚀 Join Game</button>
       <div id="joinError" class="error-msg"></div>
@@ -459,7 +481,7 @@
     <div class="join-card start-card">
       <div class="start-icon">🎯</div>
       <div class="start-title">Ready to Play?</div>
-      <div style="font-size: 14px; color: rgba(255,255,255,0.5);">Get ready to test your knowledge!</div>
+      <div style="font-size: 14px; color: #c2cee0;">Get ready to test your knowledge!</div>
       <div class="start-info">
         <div class="start-info-item">
           <div class="start-info-icon">⚡</div>
@@ -484,9 +506,9 @@
         </div>
       </div>
       <div style="background: rgba(59,130,246,0.08); border-radius: 12px; padding: 12px; margin: 16px 0; border: 1px solid rgba(59,130,246,0.1);">
-        <div style="font-size: 12px; color: #3b82f6;">📊 Your Progress</div>
+        <div style="font-size: 12px; color: #93c5fd;">📊 Your Progress</div>
         <div style="font-size: 28px; font-weight: 700;" id="startTotalQuestions">0</div>
-        <div style="font-size: 11px; color: rgba(255,255,255,0.5);">Total Questions to Answer</div>
+        <div style="font-size: 11px; color: #c2cee0;">Total Questions to Answer</div>
       </div>
       <button class="start-btn" id="startQuizBtn" onclick="startQuiz()">🎮 START QUIZ →</button>
     </div>
@@ -990,12 +1012,12 @@ function updateTimerDisplay(remaining) {
   const display = document.getElementById('timerDisplay');
   if (remaining <= 0) {
     display.innerText = '0s';
-    display.style.color = '#ef4444';
+    display.style.color = '#fda4af';
   } else {
     display.innerText = `${Math.ceil(remaining)}s`;
-    if (remaining <= 5) display.style.color = '#ef4444';
+    if (remaining <= 5) display.style.color = '#fda4af';
     else if (remaining <= 10) display.style.color = '#f59e0b';
-    else display.style.color = '#10b981';
+    else display.style.color = '#6ee7b7';
   }
 }
 
