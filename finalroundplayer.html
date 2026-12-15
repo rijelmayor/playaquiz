@@ -950,6 +950,7 @@ const AVATARS = ['😎','🦁','🐯','🐱','🐶','🐺','🦊','🐸','🐧',
 
 // Core state
 let myId = null, myName = '', myAvatar = '😎', myScore = 0;
+let identitySessionId=null;
 let roomCode = null, ch = null;
 let isOpen = false, myStatus = 'waiting', globalBuzzerEnabled = false;
 let roundStarted=false, questionLive=false;
@@ -1145,7 +1146,7 @@ async function joinGame() {
   const errorEl = document.getElementById('joinError');
   const joinBtn = document.getElementById('joinBtn');
   const room = document.getElementById('roomInput').value.trim().toUpperCase();
-  const name = myName || document.getElementById('nameInput').value.trim();
+  const name = document.getElementById('nameInput').value.trim();
 
   if (!roomVerified) { errorEl.textContent = '❌ Room not verified'; return; }
   if (name.length < 2) { errorEl.textContent = '❌ Name too short'; return; }
@@ -1157,7 +1158,7 @@ async function joinGame() {
   try {
     const { data: roomData, error: roomError } = await sb
       .from('game_sessions')
-      .select('room_code,status,game_type')
+      .select('id,room_code,status,game_type')
       .eq('room_code', room)
       .maybeSingle();
 
@@ -1173,6 +1174,8 @@ async function joinGame() {
     }
 
     if (ch) { try { await sb.removeChannel(ch); } catch(e) {} ch = null; }
+    clearIdentity();identitySessionId=roomData.id;
+    hideOptions();hideCorrectPlayerOverlay();document.getElementById('questionBox').innerText='Waiting for the host to start';
     myId     = 'p_' + Date.now() + '_' + Math.random().toString(36).substring(2, 8);
     myName   = name;
     myAvatar = document.querySelector('.avatar-opt.selected')?.innerText || '😎';
@@ -1376,9 +1379,9 @@ function scheduleReconnect() {
 }
 
 async function verifyRoomBeforeJoining(code) {
-  const {data,error}=await sb.from('game_sessions').select('status,game_type').eq('room_code',code).maybeSingle();
+  const {data,error}=await sb.from('game_sessions').select('id,status,game_type').eq('room_code',code).maybeSingle();
   if(error)throw error;
-  return !!data&&data.game_type==='final_round'&&['waiting','active'].includes(data.status);
+  return !!data&&data.game_type==='final_round'&&['waiting','active'].includes(data.status)&&(!identitySessionId||data.id===identitySessionId);
 }
 async function checkRoomActive(){
   if(!roomCode||!myId)return;
@@ -1402,7 +1405,7 @@ function stopRoomValidityPoll() {
 
 const IDENTITY_TTL_MS = 30 * 60 * 1000; // offer "welcome back" for up to 30 min after disconnect
 
-function saveIdentity()  { try { localStorage.setItem('fr_identity', JSON.stringify({myId,myName,myAvatar,roomCode,myScore,myStatus,savedAt:Date.now()})); } catch(e) {} }
+function saveIdentity()  { if(!identitySessionId||!myId||!roomCode)return;try { localStorage.setItem('fr_identity', JSON.stringify({myId,myName,myAvatar,roomCode,sessionId:identitySessionId,myScore,myStatus,savedAt:Date.now()})); } catch(e) {} }
 function loadIdentity()  { try { const s=localStorage.getItem('fr_identity'); return s?JSON.parse(s):null; } catch(e){return null;} }
 function clearIdentity() { try { localStorage.removeItem('fr_identity'); } catch(e) {} }
 
@@ -1416,7 +1419,8 @@ function resetToJoinScreen(newRoomCode = null) {
   cancelReconnect(); stopHeartbeat(); stopRoomValidityPoll();
   if (timerInterval) clearInterval(timerInterval);
   clearIdentity();
-  myId=null; myName=''; myAvatar='😎'; myScore=0; roomCode=null;
+  myId=null; myName=''; myAvatar='😎'; myScore=0; roomCode=null;identitySessionId=null;
+  document.getElementById('myScoreDisplay').innerText='0';document.getElementById('myNameDisplay').innerText='';document.getElementById('questionBox').innerText='Waiting for the host to start';
   isOpen=false; myStatus='waiting'; globalBuzzerEnabled=false; roomVerified=false;roundStarted=false;questionLive=false;updateBuzzerUI();
   hasAnsweredWrongThisQuestion = false;
   roomActive = true;
@@ -1710,10 +1714,12 @@ let _pendingResume = null; // identity object awaiting user confirmation
   const urlRoom = new URLSearchParams(window.location.search).get('room')?.toUpperCase() || null;
 
   const isFresh = saved && (Date.now() - (saved.savedAt || 0) < IDENTITY_TTL_MS);
-  const roomMatches = saved && (!urlRoom || saved.roomCode === urlRoom);
+  const roomMatches = saved && !!urlRoom && saved.roomCode === urlRoom && !!saved.sessionId;
 
   if (isFresh && roomMatches && saved.myId && saved.roomCode) {
+    identitySessionId=saved.sessionId;
     const stillActive = await verifyRoomBeforeJoining(saved.roomCode).catch(()=>false);
+    identitySessionId=null;
     if (stillActive) {
       _pendingResume = saved;
       showWelcomeBack(saved);
@@ -1738,11 +1744,13 @@ function hideWelcomeBack() {
   document.getElementById('welcomeBackOverlay').classList.remove('show');
 }
 
-function confirmWelcomeBack() {
+async function confirmWelcomeBack() {
   if (!_pendingResume) return;
   const identity = _pendingResume;
   _pendingResume = null;
   hideWelcomeBack();
+  identitySessionId=identity.sessionId;
+  if(!await verifyRoomBeforeJoining(identity.roomCode).catch(()=>false)){resetToJoinScreen();return;}
 
   myId = identity.myId;
   myName = identity.myName;
@@ -1760,7 +1768,7 @@ function confirmWelcomeBack() {
 
 function declineWelcomeBack() {
   _pendingResume = null;
-  hideWelcomeBack();
+  hideWelcomeBack();identitySessionId=null;
   clearIdentity();
   autoDetectFinalRoomFromURL();
 }
