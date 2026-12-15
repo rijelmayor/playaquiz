@@ -444,7 +444,7 @@
   <div id="joinScreen">
     <div class="join-card">
       <div class="join-logo">PLAY<span>A</span>QUIZ</div>
-      <div class="join-sub">Self-Paced Quiz Challenge</div>
+      <div class="join-sub">Self-Paced Quiz Challenge</div><p style="font-size:13px;line-height:1.5;margin:10px 0">1. Enter room code and name. 2. Choose an avatar. 3. Join when the host activates the game.</p>
       <input type="text" id="roomInput" class="join-input" placeholder="Room Code" maxlength="8" autocomplete="off">
       <input type="text" id="nameInput" class="join-input" placeholder="Your Name" maxlength="20">
       <div style="font-size: 12px; color: rgba(255,255,255,0.5); margin: 16px 0 8px; text-align: left;">Choose Avatar</div>
@@ -1285,7 +1285,7 @@ displayTimezoneInfo();
 
 const urlParams = new URLSearchParams(window.location.search);
 const roomFromUrl = urlParams.get('room');
-if (roomFromUrl) document.getElementById('roomInput').value = roomFromUrl.toUpperCase();
+if (roomFromUrl) { document.getElementById('roomInput').value = roomFromUrl.toUpperCase(); document.getElementById('nameInput').focus(); }
 
 autoRejoin();
 setInterval(checkConnection, 5000);
