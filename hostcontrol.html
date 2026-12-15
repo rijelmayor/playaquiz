@@ -1656,16 +1656,16 @@ async function ensureFinalRoundSession(code) {
   pendingRecovery.clear();
   recoveredQuestionState = null;
   try {
-    const { data, error } = await sb
-      .from('final_round_sessions')
-      .upsert(
-        { room_code: code, main_session_id: sessionId, status: 'active' },
-        { onConflict: 'room_code' }
-      )
-      .select('id, current_question, question_number, used_question_ids, buzzed_player_id')
-      .single();
-    if (error) throw error;
-    finalSessionId = data.id;
+    // Never attach a previous game's players to a newly created session.
+    const fields='id,main_session_id,current_question,question_number,used_question_ids,buzzed_player_id';
+    let {data,error}=await sb.from('final_round_sessions').select(fields).eq('room_code',code).maybeSingle();
+    if(error)throw error;
+    if(data&&data.main_session_id!==sessionId)throw new Error('This code belongs to an older Buzzer session. Create a new room code.');
+    if(!data){
+      const inserted=await sb.from('final_round_sessions').insert({room_code:code,main_session_id:sessionId,status:'active'}).select(fields).single();
+      if(inserted.error)throw inserted.error;data=inserted.data;
+    }
+    finalSessionId=data.id;
 
     // Restore used-question history right away — this doesn't depend
     // on allQuestions being loaded yet, so it's safe to set now.
@@ -1690,7 +1690,7 @@ async function ensureFinalRoundSession(code) {
       toast(`🗂️ Found ${existingPlayers.length} player${existingPlayers.length === 1 ? '' : 's'} from a previous session — they'll reappear as they reconnect`);
     }
   } catch (err) {
-    console.warn('[ensureFinalRoundSession] failed (continuing without recovery):', err);
+    console.warn('[ensureFinalRoundSession] failed:', err);throw err;
   }
 }
 
