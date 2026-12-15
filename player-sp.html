@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data:; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com https://*.supabase.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co; img-src 'self' data: https:; font-src 'self' https://fonts.gstatic.com;">
   <title>PlayAQuiz — Player (Self-Paced)</title>
   <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
@@ -455,6 +455,39 @@ html { background:#080f1d; color-scheme:dark; }
 .conn-status,.timezone-badge { background:#101c30; color:#e2e8f0; border-color:#53657e; }
 :focus-visible { outline:3px solid #fbbf24; outline-offset:3px; }
 @media(max-width:420px){ .join-card,.question-card{padding:24px 16px;} .avatar-grid{grid-template-columns:repeat(5,minmax(0,1fr));} .avatar-opt{font-size:24px;padding:6px;} .option-btn{padding:12px;} }
+/* Compact, touch-friendly quiz: the primary action stays outside the scrollable question. */
+body { padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px)); }
+.simple-instruction {color:#c2cee0;font-size:14px;line-height:1.45;margin:0 0 10px;}
+.field-hint {display:block;text-align:left;color:#e2e8f0;font-size:14px;font-weight:700;margin-top:8px;}
+.join-card {padding:clamp(16px,4vw,28px);}
+.join-sub {margin-bottom:8px;}
+.join-input {margin:4px 0 8px;padding:12px;min-height:48px;}
+.avatar-grid {margin:8px 0 12px;max-height:144px;grid-template-columns:repeat(5,minmax(0,1fr));}
+.avatar-opt {min-height:44px;font-size:24px;padding:5px;}
+#quizScreen:not(.hidden) {display:flex;flex-direction:column;height:calc(100vh - 50px);height:calc(100dvh - 50px - env(safe-area-inset-bottom,0px));min-height:200px;gap:6px;}
+#quizScreen .header,#quizScreen .progress-section {flex:none;margin:0;padding:8px 12px;}
+#quizScreen .player-avatar {font-size:24px;}
+#quizScreen .score-chip {padding:6px 10px;}
+#quizScreen .question-card {flex:1;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;margin:0;padding:12px;}
+#quizScreen .timer-bar {margin:0 0 10px;padding:5px 10px;}
+#quizScreen .timer-value {font-size:19px;}
+#quizScreen .question-text {font-size:clamp(17px,4.7vw,22px);margin:0 0 10px;overflow-wrap:anywhere;}
+#quizScreen .options-list {gap:7px;}
+#quizScreen .option-btn {padding:9px 10px;gap:10px;min-height:48px;overflow-wrap:anywhere;}
+#quizScreen .option-letter {width:32px;height:32px;font-size:16px;border-radius:9px;}
+#quizScreen .option-btn.answer-correct {background:#103a2e;color:#eafff5;border-color:#34d399;}
+#quizScreen .option-btn.answer-wrong {background:#441e2d;color:#ffe4e9;border-color:#fb7185;}
+#quizScreen .answer-correct .option-letter {background:#065f46;}
+#quizScreen .answer-wrong .option-letter {background:#9f1239;}
+.quiz-action {flex:none;display:flex;flex-direction:column;gap:6px;background:#111c30;padding:8px;border:1px solid #53657e;border-radius:16px;}
+.quiz-action .feedback {margin:0;padding:9px;font-size:14px;line-height:1.4;max-height:24dvh;overflow-y:auto;overflow-wrap:anywhere;}
+.quiz-action .next-btn {margin:0;min-height:48px;padding:12px;}
+body:has(#quizScreen:not(.hidden)) .conn-status {position:static;width:max-content;margin:4px auto 0;}
+.start-icon {font-size:48px;margin-bottom:8px;}
+.start-info {padding:10px;margin:10px 0;}
+.start-info-item {padding:7px 0;}
+@media(max-height:480px) and (orientation:landscape){#quizScreen:not(.hidden){min-height:0;gap:3px;} #quizScreen .header{padding:4px 8px;} #quizScreen .progress-section{padding:3px 8px;} .quiz-action .feedback{max-height:17dvh;} .quiz-action .next-btn{min-height:42px;padding:8px;}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 </style>
 </head>
 <body>
@@ -466,12 +499,12 @@ html { background:#080f1d; color-scheme:dark; }
   <div id="joinScreen">
     <div class="join-card">
       <div class="join-logo">PLAY<span>A</span>QUIZ</div>
-      <div class="join-sub">Self-Paced Quiz Challenge</div><p style="font-size:13px;line-height:1.5;margin:10px 0">1. Enter room code and name. 2. Choose an avatar. 3. Join when the host activates the game.</p>
+      <div class="join-sub">Let’s play!</div><p class="simple-instruction">Enter the game code, your name and pick a face.</p><label class="field-hint" for="roomInput">1. Game code</label>
       <input type="text" id="roomInput" class="join-input" placeholder="Room Code" maxlength="8" autocomplete="off">
-      <input type="text" id="nameInput" class="join-input" placeholder="Your Name" maxlength="20">
-      <div style="font-size: 12px; color: #c2cee0; margin: 16px 0 8px; text-align: left;">Choose Avatar</div>
+      <label class="field-hint" for="nameInput">2. Your name</label><input type="text" id="nameInput" class="join-input" placeholder="Your name" maxlength="20">
+      <div style="font-size: 12px; color: #c2cee0; margin: 16px 0 8px; text-align: left;">3. Pick your avatar</div>
       <div class="avatar-grid" id="avatarGrid"></div>
-      <button class="btn" id="joinBtn" onclick="joinGame()">🚀 Join Game</button>
+      <button class="btn" id="joinBtn" onclick="joinGame()">🚀 Join game</button>
       <div id="joinError" class="error-msg"></div>
       <div class="timezone-badge" id="timezoneDisplay"></div>
     </div>
@@ -486,21 +519,21 @@ html { background:#080f1d; color-scheme:dark; }
         <div class="start-info-item">
           <div class="start-info-icon">⚡</div>
           <div class="start-info-text">
-            <div class="start-info-title">Speed = More Points</div>
+            <div class="start-info-title">Answer quickly</div>
             <div class="start-info-desc">Answer faster to earn higher scores</div>
           </div>
         </div>
         <div class="start-info-item">
           <div class="start-info-icon">❌</div>
           <div class="start-info-text">
-            <div class="start-info-title">No Second Chances</div>
+            <div class="start-info-title">Pick one answer</div>
             <div class="start-info-desc">You can only answer each question once</div>
           </div>
         </div>
         <div class="start-info-item">
           <div class="start-info-icon">🏆</div>
           <div class="start-info-text">
-            <div class="start-info-title">Complete All Questions</div>
+            <div class="start-info-title">Finish the quiz</div>
             <div class="start-info-desc">Finish all questions to see your final score</div>
           </div>
         </div>
@@ -510,7 +543,7 @@ html { background:#080f1d; color-scheme:dark; }
         <div style="font-size: 28px; font-weight: 700;" id="startTotalQuestions">0</div>
         <div style="font-size: 11px; color: #c2cee0;">Total Questions to Answer</div>
       </div>
-      <button class="start-btn" id="startQuizBtn" onclick="startQuiz()">🎮 START QUIZ →</button>
+      <button class="start-btn" id="startQuizBtn" onclick="startQuiz()">🎮 Start playing</button>
     </div>
   </div>
   
@@ -524,20 +557,21 @@ html { background:#080f1d; color-scheme:dark; }
     </div>
     <div class="progress-section">
       <div class="progress-text">
-        <span>📊 Progress</span>
+        <span>Question</span>
         <span id="progressText">0 / 0</span>
       </div>
       <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width: 0%"></div></div>
     </div>
     <div class="question-card">
       <div class="timer-bar">
-        <span class="timer-label">⚡ SPEED BONUS</span>
+        <span class="timer-label">⚡ Bonus time</span>
         <span class="timer-value" id="timerDisplay">—</span>
       </div>
       <div class="question-text" id="questionText">Loading...</div>
       <div class="options-list" id="optionsList"></div>
-      <div id="feedback" class="hidden"></div>
-      <button class="next-btn hidden" id="nextBtn" onclick="loadNextQuestion()">Next Question →</button>
+    </div>
+    <div class="quiz-action hidden" id="quizActionBar"><div id="feedback" class="hidden" role="status" aria-live="polite"></div>
+      <button class="next-btn hidden" id="nextBtn" onclick="loadNextQuestion()">Next →</button>
     </div>
   </div>
   
@@ -990,6 +1024,9 @@ async function loadQuestion(index) {
   document.getElementById('scoreDisplay').innerHTML = `${score} ${completionSettings.scoreLabel || 'pts'}`;
   document.getElementById('feedback').classList.add('hidden');
   document.getElementById('nextBtn').classList.add('hidden');
+  document.getElementById('nextBtn').disabled=false;
+  document.getElementById('quizActionBar').classList.add('hidden');
+  document.querySelector('#quizScreen .question-card').scrollTop=0;
   const letters = ['A', 'B', 'C', 'D'];
   const opts = [q.option_a, q.option_b, q.option_c, q.option_d];
   document.getElementById('optionsList').innerHTML = opts.map((opt, i) => `
@@ -1055,10 +1092,13 @@ function submitAnswer(selectedIdx) {
     } catch(e) {}
   } else {
     feedbackDiv.className = 'feedback feedback-wrong';
-    feedbackDiv.innerHTML = `❌ Wrong! Correct answer: ${letters[q.correct_option]}. ${escapeHtml(q['option_' + String.fromCharCode(97 + q.correct_option)])}`;
+    feedbackDiv.innerHTML = `Not quite. Correct answer: ${letters[q.correct_option]}. ${escapeHtml(q['option_' + String.fromCharCode(97 + q.correct_option)])}`;
   }
-  document.querySelectorAll('.option-btn').forEach(btn => btn.disabled = true);
-  document.getElementById('nextBtn').classList.remove('hidden');
+  document.querySelectorAll('.option-btn').forEach((btn,i) => { btn.disabled = true; if(i===q.correct_option){btn.classList.add('answer-correct'); btn.querySelector('.option-letter').textContent='✓';} else if(i===selectedIdx){btn.classList.add('answer-wrong'); btn.querySelector('.option-letter').textContent='✕';} });
+  const next=document.getElementById('nextBtn');
+  next.textContent=currentIndex+1>=questions.length?'See my score →':'Next →';
+  document.getElementById('quizActionBar').classList.remove('hidden');
+  next.classList.remove('hidden');
   document.getElementById('scoreDisplay').innerHTML = `${score} ${completionSettings.scoreLabel || 'pts'}`;
 
   const playerId = localStorage.getItem('sp_player_id');
@@ -1072,6 +1112,9 @@ function submitAnswer(selectedIdx) {
 }
 
 function loadNextQuestion() {
+  if (!answered || document.getElementById('nextBtn').disabled) return;
+  document.getElementById('nextBtn').disabled=true;
+  answered=false;
   currentIndex++;
   if (currentIndex < questions.length) loadQuestion(currentIndex);
   else completeQuiz();
