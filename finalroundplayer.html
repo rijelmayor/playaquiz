@@ -885,7 +885,7 @@ html { color-scheme:dark; }
       <div class="buzzer-glow"></div>
       <div class="buzzer-glow"></div>
       <div class="buzzer-glow"></div>
-      <button class="buzzer-btn" id="buzzerBtn" onclick="buzz()" disabled>BUZZ!</button>
+      <button class="buzzer-btn" id="buzzerBtn" onclick="buzz()" disabled>WAIT</button>
     </div>
     <div class="status-pill" id="statusPill">Waiting...</div>
   </div>
@@ -951,7 +951,9 @@ const AVATARS = ['😎','🦁','🐯','🐱','🐶','🐺','🦊','🐸','🐧',
 // Core state
 let myId = null, myName = '', myAvatar = '😎', myScore = 0;
 let roomCode = null, ch = null;
-let isOpen = false, myStatus = 'waiting', globalBuzzerEnabled = true;
+let isOpen = false, myStatus = 'waiting', globalBuzzerEnabled = false;
+let roundStarted=false, questionLive=false;
+function canBuzz(){return roundStarted&&questionLive&&isOpen&&myStatus==='waiting'&&globalBuzzerEnabled&&!hasAnsweredWrongThisQuestion&&ch?.state==='joined';}
 let timerInterval = null, reconnectAttempts = 0, reconnectTimer = null, heartbeatInterval = null;
 let roomVerified = false;
 let currentVerifyCode = '';
@@ -1175,7 +1177,7 @@ async function joinGame() {
     myName   = name;
     myAvatar = document.querySelector('.avatar-opt.selected')?.innerText || '😎';
     roomCode = room;
-    myScore  = 0; isOpen = false; myStatus = 'waiting'; globalBuzzerEnabled = true;
+    myScore=0;isOpen=false;myStatus='waiting';globalBuzzerEnabled=false;roundStarted=false;questionLive=false;updateBuzzerUI();
     hasAnsweredWrongThisQuestion = false;
     roomActive = true;
 
@@ -1245,19 +1247,19 @@ function updateBuzzerUI() {
     btn.disabled = true;
     btn.innerText = 'LOCKED';
     setStatus('⏸ Someone is answering...', 'var(--muted)');
-  } else if (isOpen && myStatus === 'waiting' && globalBuzzerEnabled && !hasAnsweredWrongThisQuestion) {
+  } else if (canBuzz()) {
     btn.disabled = false;
     btn.innerText = 'BUZZ!';
     setStatus('🔴 BUZZ NOW!', 'var(--green)');
   } else {
     btn.disabled = true;
     btn.innerText = 'WAIT';
-    setStatus('Waiting...', 'var(--muted)');
+    setStatus(roundStarted?'Wait for the next question':'Waiting for the host to start', 'var(--muted)');
   }
 }
 
 function buzz() {
-  if (!isOpen || myStatus !== 'waiting' || !globalBuzzerEnabled || hasAnsweredWrongThisQuestion) {
+  if (!canBuzz()) {
     console.log('Buzz blocked:', { isOpen, myStatus, globalBuzzerEnabled, hasAnsweredWrongThisQuestion });
     return;
   }
@@ -1415,7 +1417,7 @@ function resetToJoinScreen(newRoomCode = null) {
   if (timerInterval) clearInterval(timerInterval);
   clearIdentity();
   myId=null; myName=''; myAvatar='😎'; myScore=0; roomCode=null;
-  isOpen=false; myStatus='waiting'; globalBuzzerEnabled=true; roomVerified=false;
+  isOpen=false; myStatus='waiting'; globalBuzzerEnabled=false; roomVerified=false;roundStarted=false;questionLive=false;updateBuzzerUI();
   hasAnsweredWrongThisQuestion = false;
   roomActive = true;
 
@@ -1479,11 +1481,11 @@ function subscribeChannel() {
           document.getElementById('myNameDisplay').innerText   = myName;
           document.getElementById('myScoreDisplay').innerText  = myScore;
           document.getElementById('roomCodeDisplay').innerText = `Room: ${roomCode}`;
-          startHeartbeat(); saveIdentity();
+          updateBuzzerUI();startHeartbeat(); saveIdentity();
           showToast(`✅ Joined room: ${roomCode}`, 2000);
         } catch(err) { console.error('Join failed:',err); resetToJoinScreen(); }
       } else if (status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED') {
-        stopHeartbeat();
+        isOpen=false;questionLive=false;roundStarted=false;updateBuzzerUI();stopHeartbeat();
         updateConnectionBadge('disconnected','⚠ Disconnected');
         scheduleReconnect();
       }
@@ -1498,6 +1500,7 @@ function handleEvent(event, payload) {
       resetToJoinScreen(payload?.newRoomCode || null);
       break;
     case 'round_started':
+      roundStarted=true;questionLive=false;isOpen=false;
       if(myStatus!=='eliminated'){
         myStatus='waiting';
         isOpen=false;
@@ -1511,6 +1514,8 @@ function handleEvent(event, payload) {
       }
       break;
     case 'question_open':
+      if(!roundStarted||payload?.roundStarted!==true)break;
+      questionLive=true;
       if(myStatus!=='eliminated'){
         hasAnsweredWrongThisQuestion=false;
         myStatus='waiting';
@@ -1573,6 +1578,7 @@ function handleEvent(event, payload) {
       updateBuzzerUI();
       break;
     case 'buzzers_reopen':
+      if(!roundStarted||!questionLive)break;
       if(myStatus!=='eliminated' && !hasAnsweredWrongThisQuestion){
         isOpen=true;
         myStatus='waiting';
@@ -1582,6 +1588,7 @@ function handleEvent(event, payload) {
       }
       break;
     case 'reset_buzzers':
+      if(!roundStarted||!questionLive)break;
       isOpen=true; // always update open state regardless of this player's wrong-answer status
       if(myStatus!=='eliminated' && !hasAnsweredWrongThisQuestion){
         myStatus='waiting';
@@ -1592,6 +1599,7 @@ function handleEvent(event, payload) {
       break;
     case 'next_question':
     case 'reset_for_next_question':
+      questionLive=false;isOpen=false;
       if(myStatus==='eliminated'){
         hideCorrectPlayerOverlay();
         break;
@@ -1626,7 +1634,7 @@ function handleEvent(event, payload) {
       }
       break;
     case 'round_ended':
-      isOpen=false;
+      roundStarted=false;questionLive=false;isOpen=false;
       hideCorrectPlayerOverlay();
       hideOptions();
       const tied=payload.tied;
@@ -1659,7 +1667,8 @@ function handleEvent(event, payload) {
       break;
     case 'state_sync':
       if(payload.playerId===myId){
-        myStatus=payload.status||'waiting';
+        roundStarted=payload.roundStarted===true;questionLive=roundStarted&&payload.questionInProgress===true;isOpen=false;
+        myStatus=payload.isEliminated?'eliminated':questionLive?(payload.status||'waiting'):'waiting';
         if(payload.score!==undefined) updateScore(payload.score);
         if(payload.isEliminated){
           myStatus='eliminated';
@@ -1667,12 +1676,12 @@ function handleEvent(event, payload) {
           document.getElementById('questionBox').innerText='⚡ You have been eliminated!';
           hideOptions();
           isOpen=false;
-        } else if(payload.questionText){
+        } else if(questionLive&&payload.questionText){
           document.getElementById('questionBox').innerText=payload.questionText;
           if(payload.questionOptions?.length) showOptions(payload.questionOptions);
-          isOpen=payload.isQuestionOpen||false;
-        }
-        globalBuzzerEnabled=true;
+          isOpen=payload.isQuestionOpen===true;
+        } else {hideOptions();document.getElementById('questionBox').innerText=roundStarted?'Wait for the next question':'Waiting for the host to start';}
+        globalBuzzerEnabled=questionLive&&payload.buzzerEnabled===true;
         updateBuzzerUI();
         updateConnectionBadge('connected','● Reconnected ✓');
         showToast('✅ Back in the game!',2500);
@@ -1741,7 +1750,7 @@ function confirmWelcomeBack() {
   roomCode = identity.roomCode;
   myScore = identity.myScore || 0;
   myStatus = 'waiting'; // host's state_sync on rejoin will correct this if needed
-  isOpen = false; globalBuzzerEnabled = true; hasAnsweredWrongThisQuestion = false;
+  isOpen=false;globalBuzzerEnabled=false;hasAnsweredWrongThisQuestion=false;roundStarted=false;questionLive=false;hideOptions();updateBuzzerUI();
   roomVerified = true; roomActive = true;
 
   saveIdentity();
