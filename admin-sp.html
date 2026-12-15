@@ -236,7 +236,7 @@
     <div class="header">
       <div class="logo">PLAY<span style="color:#3b82f6">A</span>QUIZ</div>
       <div class="room-info">
-        <div class="room-label">ACTIVE ROOM</div>
+        <div class="room-label">CURRENT ROOM</div>
         <div class="room-code" id="roomCode">——</div>
       </div>
       <div class="conn-status">
@@ -252,6 +252,7 @@
       <div class="stat-card"><div class="stat-number" id="statQuestions">0</div><div class="stat-label">Questions</div></div>
     </div>
 
+    <div class="card" style="margin-bottom:16px"><div class="card-title">Run this quiz</div><p style="line-height:1.6;color:#aabbd6;margin:10px 0">1. Prepare questions. 2. Open FOH on the projector. 3. Activate Game. 4. Players scan the QR code or open the Player link.</p><div class="flex" style="gap:8px;flex-wrap:wrap"><button class="btn btn-sm" onclick="switchTab('bank')">1. Review Questions</button><a id="guideFOH" class="btn btn-sm btn-ghost" target="_blank" rel="noopener noreferrer">2. Open FOH</a><button class="btn btn-sm btn-green" onclick="switchTab('bank');activateGame()">3. Activate Game</button><a id="guidePlayer" class="btn btn-sm btn-ghost" target="_blank" rel="noopener noreferrer">4. Open Player</a><a href="/room-manager.html" class="btn btn-sm btn-ghost">Room Manager</a></div><p id="guideStatus" style="margin-top:10px;color:#aabbd6" aria-live="polite">Checking game status…</p></div>
     <!-- ===== MENU NAVIGATION ===== -->
     <div class="menu-nav">
       <div class="menu-tab active" data-tab="content" onclick="switchTab('content')">
@@ -266,7 +267,7 @@
         <span class="tab-badge" id="playerCountBadge">0</span>
       </div>
       <div class="menu-tab" data-tab="foh" onclick="switchTab('foh')">
-        <span class="tab-icon">🎨</span> FOH Menu
+        <span class="tab-icon">🎨</span> Display Branding
       </div>
       <div class="menu-tab" data-tab="completion" onclick="switchTab('completion')">
         <span class="tab-icon">🎯</span> Completion Screen
@@ -349,7 +350,7 @@
     <!-- ===== TAB: FOH MENU (BRANDING) ===== -->
     <div class="tab-panel" id="tab-foh">
       <div class="card">
-        <div class="card-title">🎨 FOH Menu — Event Branding</div>
+        <div class="card-title">🎨 Display Branding — Event Branding</div>
         <div style="font-size:13px; color:#6b7a99; margin-bottom:20px;">
           Upload a background image and push it live to the FOH display and player screens. Updates instantly — no refresh needed.
         </div>
@@ -573,6 +574,7 @@ async function updateGameStatus() {
     .eq('id', SESSION_ID)
     .single();
   if (session) {
+    document.getElementById('guideStatus').textContent = session.status === 'active' ? 'Game active — players can join.' : session.status === 'waiting' ? 'Waiting — prepare questions and activate to admit players.' : 'Room status: ' + session.status;
     const badge = document.getElementById('gameStatusBadge');
     const btn = document.getElementById('activateGameBtn');
     if (session.status === 'active') {
@@ -599,6 +601,8 @@ async function updateGameStatus() {
 }
 
 async function init() {
+  document.getElementById('guideFOH').href = 'foh-sp.html?room=' + encodeURIComponent(ROOM_CODE);
+  document.getElementById('guidePlayer').href = 'player-sp.html?room=' + encodeURIComponent(ROOM_CODE);
   await checkConnection();
   connectionCheckInterval = setInterval(checkConnection, 5000);
   await loadCategories();
@@ -805,10 +809,15 @@ async function loadSampleQuestions() {
 }
 
 async function activateGame() {
-  if (allQuestions.length === 0) { toast('Add questions first!', 'error'); return; }
-  await sb.from('game_sessions').update({ status: 'active' }).eq('id', SESSION_ID);
-  await sb.from('game_events').insert({ session_id: SESSION_ID, event_type: 'game_activated', payload: { questions: allQuestions, totalQuestions: allQuestions.length } });
+  if (!SESSION_ID || !allQuestions.length) { toast('Add questions first!', 'error'); return; }
+  const { data: current, error: readError } = await sb.from('game_sessions').select('status').eq('id', SESSION_ID).single();
+  if (readError || current?.status !== 'waiting') { toast('Only waiting rooms can be activated.', 'error'); return; }
+  if (!confirm(`Activate this quiz with ${allQuestions.length} questions? Players will be able to join.`)) return;
+  const { data: activated, error } = await sb.from('game_sessions').update({ status: 'active' }).eq('id', SESSION_ID).eq('status', 'waiting').select('id').maybeSingle();
+  if (error || !activated) { toast('Activation failed. Refresh and try again.', 'error'); return; }
+  const { error: eventError } = await sb.from('game_events').insert({ session_id: SESSION_ID, event_type: 'game_activated', payload: { questions: allQuestions, totalQuestions: allQuestions.length } });
   await updateGameStatus();
+  if (eventError) { toast('Game status is active, but the activation notification failed. Check player access.', 'error'); return; }
   toast('Game activated! Players can now start!', 'success');
 }
 
