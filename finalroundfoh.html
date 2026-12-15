@@ -1838,6 +1838,8 @@ function init() {
 }
 
 init();
+const linkedRoom = new URLSearchParams(location.search).get('room');
+if (linkedRoom) { const input = document.getElementById('fohRoomInput'); input.value = linkedRoom; onFohRoomInput(input); }
 
 window.submitFohRoom = submitFohRoom;
 window.onFohRoomInput = onFohRoomInput;
