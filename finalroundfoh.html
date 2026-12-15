@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>PlayAQuiz — Final Round Arena</title>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -966,7 +966,29 @@
       border-top: 1px solid rgba(255, 215, 0, 0.2);
       flex-shrink: 0;
     }
-  </style>
+  /* Keep the arena readable on narrow and short screens. */
+html{color-scheme:dark;}
+body{height:100dvh;}
+.app{height:100dvh;}
+#eventBgScrim{background:rgba(5,7,20,.72);}
+.game-content,.side-panel{min-width:0;min-height:0;}
+.warmup-banner,.warmup-message,.footer{color:#e2e8f0;}
+.top-bar{gap:10px;flex-wrap:wrap;}
+.top-bar>div:last-child{flex-wrap:wrap;gap:8px!important;}
+.audio-control{min-height:44px;}
+#roomEntryOverlay{overflow:auto;padding:12px;}
+.entry-card{width:min(100%,440px);padding:clamp(16px,4vw,40px);}
+.entry-input{max-width:100%;color:#fff;}
+.entry-input::placeholder{color:#c2cee0;}
+.entry-btn{min-height:48px;}
+#roomCodeDisplayOverlay{padding:12px;overflow:auto;}
+.rc-code-box{max-width:100%;padding:clamp(12px,4vw,32px);}
+.rc-code{font-size:clamp(32px,10vw,92px);letter-spacing:clamp(2px,1vw,12px);overflow-wrap:anywhere;}
+.question-text,.opt-text,.warmup-logo{overflow-wrap:anywhere;}
+@media(max-width:720px){body{height:auto;min-height:100dvh;overflow-y:auto;overflow-x:hidden;} .app{height:auto;min-height:100dvh;} .main-grid{grid-template-columns:minmax(0,1fr);overflow:visible;flex:1;} .game-content{overflow:visible;} .screen{padding:14px 10px;min-height:220px;} #questionScreen{overflow:visible;} .question-text{max-height:none;font-size:clamp(18px,5vw,28px);} .options-grid{grid-template-columns:minmax(0,1fr);gap:8px;} .side-panel{border-left:0;border-top:1px solid var(--gold);} .player-list{max-height:38dvh;padding:8px;} .warmup-pulse-circle{width:100px;height:100px;margin:20px auto;} .warmup-logo{font-size:clamp(24px,7vw,40px);letter-spacing:2px;} .warmup-banner{font-size:12px;letter-spacing:2px;} .warmup-message{font-size:16px;letter-spacing:0;} .catpick-grid{grid-template-columns:repeat(2,minmax(0,1fr));width:100%;} .buzzer-open-badge{white-space:normal;text-align:center;font-size:13px;} .top-bar{padding:8px;} }
+@media(max-height:520px) and (min-width:721px){.top-bar{padding:6px 12px;}.screen{padding:8px;}.warmup-pulse-circle{width:110px;height:110px;margin:15px auto;}.warmup-logo{font-size:28px;}.warmup-banner{letter-spacing:2px;}.warmup-message{font-size:14px;}.question-text{max-height:30dvh;}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
+</style>
 </head>
 <body>
 <div id="eventBgImage"></div>
@@ -988,7 +1010,7 @@
           <div class="warmup-logo" id="eventTitleDisplay">FINAL ROUND</div>
           <div class="warmup-banner">THE GRAND FINAL ARENA</div>
           <div class="warmup-pulse-circle"><div class="inner-text">READY</div></div>
-          <div class="warmup-message">Waiting for the host to start the round...</div>
+          <div class="warmup-message">Get ready! The host will start the round.</div>
         </div>
       </div>
 
@@ -1063,9 +1085,9 @@
   <div id="roomEntryOverlay">
     <div class="entry-card">
       <div class="entry-logo">⚡ PLAY A QUIZ ⚡</div>
-      <div class="entry-sub">Enter the room code from the Control Panel</div>
+      <div class="entry-sub">Enter the game code, then tap Open display</div>
       <input type="text" id="fohRoomInput" class="entry-input" placeholder="FR4X7K" maxlength="8" autocomplete="off" oninput="onFohRoomInput(this)" onkeydown="if(event.key==='Enter') submitFohRoom()">
-      <button class="entry-btn" id="fohConnectBtn" onclick="submitFohRoom()">⚡ CONNECT TO ROOM ⚡</button>
+      <button class="entry-btn" id="fohConnectBtn" onclick="submitFohRoom()">Open display →</button>
       <div id="fohRoomError" style="margin-top: 15px; font-size: 13px; color: #ff3366; font-weight: 600;"></div>
     </div>
   </div>
