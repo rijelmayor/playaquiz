@@ -384,14 +384,14 @@
       <div class="qr-title">
         <span class="gradient-text">📱 SCAN, PLAY & WIN</span>
       </div>
-      <div class="qr-subtitle">Use your phone to scan the QR code and start playing</div>
+      <div class="qr-subtitle">Scan the QR code to open the Player screen</div>
       <div class="qr-container">
         <div id="qrcode"></div>
       </div>
       <div>
         <div class="room-code-big" id="roomCodeDisplay">——</div>
       </div>
-      <div class="join-link" id="joinUrlDisplay"></div>
+      <div class="join-link" id="joinUrlDisplay"></div><div id="fohGameStatus" style="margin:12px 0;font-size:20px;font-weight:700" aria-live="polite">Checking game status…</div><button class="btn" onclick="document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.().catch(()=>{})">Full screen / exit</button>
       <div class="timezone-badge" id="timezoneDisplay"></div>
       <div style="font-size:14px; color:rgba(255,255,255,0.45); margin-top: 18px;">
         Or enter code manually on your device
@@ -405,7 +405,7 @@
     </div>
 
     <div class="footer">
-      PlayAQuiz — Self-Paced Mode • Room active until game ends
+      PlayAQuiz — Self-Paced Public Display
     </div>
   </div>
 
@@ -648,7 +648,7 @@ function generateQRCode() {
 function fallbackQRDisplay(container, url) {
   container.innerHTML = `
     <div style="background: white; border-radius: 20px; padding: 16px; text-align: center; box-shadow: 0 8px 20px rgba(0,0,0,0.3);">
-      <div style="width: 180px; height: 180px; background: repeating-linear-gradient(45deg, #000 0px, #000 4px, #fff 4px, #fff 12px); border-radius: 12px; margin: 0 auto;"></div>
+      <div style="color:#333;font-weight:700">QR unavailable — use the link or room code below</div>
       <div style="margin-top: 12px; font-family: monospace; font-size: 10px; color: #000; word-break: break-all;">${url}</div>
       <div style="margin-top: 8px; font-size: 11px; color: #444;">Enter code: ${ROOM_CODE}</div>
     </div>
@@ -665,11 +665,18 @@ function showError(msg) {
 
 async function init() {
   await loadStats();
+  await refreshFOHStatus();
   if (refreshInterval) clearInterval(refreshInterval);
-  refreshInterval = setInterval(loadStats, 5000);
+  refreshInterval = setInterval(() => { loadStats(); refreshFOHStatus(); }, 5000);
   setupRealtime();
 }
 
+async function refreshFOHStatus() {
+  if (!SESSION_ID) return;
+  const {data,error}=await sb.from('game_sessions').select('status').eq('id',SESSION_ID).maybeSingle();
+  const el=document.getElementById('fohGameStatus');
+  el.textContent=error || !data ? 'Unable to check game status' : data.status==='active' ? 'GAME ACTIVE — JOIN NOW' : data.status==='waiting' ? 'WAITING — host will activate the game shortly' : data.status==='ended' ? 'GAME ENDED — final results' : 'Room status: '+data.status;
+}
 async function loadStats() {
   if (!SESSION_ID) return;
   
@@ -731,6 +738,9 @@ if (sessionFromUrl && roomFromUrl) {
   displayTimezoneInfo();
   generateQRCode();
   loadBranding().then(() => init());
+} else if (roomFromUrl) {
+  document.getElementById('roomInput').value=roomFromUrl.toUpperCase();
+  connectToRoom();
 }
 
 setInterval(() => {
