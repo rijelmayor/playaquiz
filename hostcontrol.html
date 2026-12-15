@@ -1783,6 +1783,7 @@ function setupRealtime() {
     .on('broadcast', { event: 'player_list_update' }, ({ payload }) => syncPlayers(payload.players))
     .on('broadcast', { event: 'foh_requesting_sync' }, () => {
       broadcast('player_list_update', { players: Array.from(players.values()) });
+      broadcast('foh_state_sync',{roundStarted:gameStarted,questionInProgress:gameStarted&&questionInProgress,isQuestionOpen:gameStarted&&questionInProgress&&isOpen&&buzzerEnabled,question:gameStarted&&questionInProgress?selectedQ?.question_text:null,questionNumber:qCounter,options:gameStarted&&questionInProgress&&selectedQ?[selectedQ.option_a,selectedQ.option_b,selectedQ.option_c,selectedQ.option_d]:[]});
     })
     .subscribe((status) => {
       const dot = document.getElementById('liveDot');
