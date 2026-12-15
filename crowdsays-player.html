@@ -12,9 +12,9 @@
     --gold: #E8B84B;
     --gold-bright: #FFD571;
     --teal: #3DDC97;
-    --red: #D14545;
+    --red: #FDA4AF;
     --text-hi: #F4F1E8;
-    --text-lo: #6E7493;
+    --text-lo: #B8C1D9;
     --font-display: 'Archivo Black', 'Arial Black', sans-serif;
     --font-mono: 'JetBrains Mono', 'Courier New', monospace;
   }
@@ -107,7 +107,7 @@
 
   #errorBanner {
     display: none; position: fixed; top: 0; left: 0; right: 0;
-    background: #D14545; color: #fff; padding: 14px 16px;
+    background: #9F1239; color: #fff; padding: 14px 16px;
     font-family: monospace; font-size: 12px; z-index: 9999;
     max-height: 50vh; overflow-y: auto; white-space: pre-wrap; word-break: break-word;
   }
@@ -115,6 +115,9 @@
     float: right; cursor: pointer; font-size: 16px; line-height: 1; margin-left: 12px;
     background: rgba(255,255,255,0.2); border: none; color: #fff; border-radius: 4px; padding: 2px 8px;
   }
+.strikes-mini .s { color:#B8C1D9; border-color:#76829f; }
+#errorBanner .err-close { background:#64112c; color:#fff; }
+:focus-visible { outline:3px solid #FFD571; outline-offset:3px; }
 </style>
 </head>
 <body>
