@@ -326,6 +326,7 @@
         <div class="flex" style="margin-bottom:12px; flex-wrap:wrap; gap:6px;">
           <button class="btn btn-sm btn-red" onclick="batchDeleteQuestions()">🗑️ Delete Selected</button>
           <button class="btn btn-sm btn-green" onclick="exportQuestionsCSV()">📥 Export CSV</button>
+          <button class="btn btn-sm" id="masterBankBtn" onclick="loadMasterBank()">📚 Load Master Question Bank</button>
           <button class="btn btn-sm" style="background:#8b5cf6;" onclick="openCSVImport()">📤 Import CSV</button>
           <button class="btn btn-sm btn-ghost" onclick="deleteAllQuestionsInCategory()">📁 Delete All in Category</button>
           <button class="btn btn-sm btn-ghost" onclick="selectAllQuestions()">✅ Select All</button>
@@ -808,6 +809,54 @@ async function loadSampleQuestions() {
   toast('Sample questions loaded!', 'success');
 }
 
+let masterBankBusy = false;
+async function loadMasterBank() {
+  if (!SESSION_ID || masterBankBusy) return;
+  if (!confirm('Copy up to 30 unique questions from the shared bank into this waiting room? Existing questions will be kept.')) return;
+  masterBankBusy = true;
+  const btn = document.getElementById('masterBankBtn');
+  btn.disabled = true; btn.textContent = 'Loading…';
+  try {
+    const {data: session,error: se}=await sb.from('game_sessions').select('status').eq('id',SESSION_ID).single();
+    if(se || session?.status!=='waiting') throw new Error('Only waiting rooms can load questions.');
+    const {data: source,error: qe}=await sb.from('questions').select('question_text,option_a,option_b,option_c,option_d,correct_option,time_limit,points,explanation,categories(name,icon,color,session_id)').is('session_id',null).order('id');
+    if(qe) throw qe;
+    const {data: current,error: ce}=await sb.from('questions').select('question_text').eq('session_id',SESSION_ID);
+    if(ce) throw ce;
+    const norm = v => v.trim().toLowerCase();
+    const seen = new Set((current||[]).map(q=>norm(q.question_text)));
+    const unique = [];
+    for(const q of source||[]) {
+      if(!q.question_text?.trim() || seen.has(norm(q.question_text)) || ![0,1,2,3].includes(q.correct_option) || ![q.option_a,q.option_b,q.option_c,q.option_d].every(v=>typeof v==='string' && v.trim()) || q.categories?.session_id) continue;
+      seen.add(norm(q.question_text)); unique.push(q);
+    }
+    for(let i=unique.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [unique[i],unique[j]]=[unique[j],unique[i]];}
+    const chosen=unique.slice(0,30);
+    if(!chosen.length){toast('No new unique questions available.','error');return;}
+    const {data: cats,error: ca}=await sb.from('categories').select('id,name').eq('session_id',SESSION_ID);
+    if(ca) throw ca;
+    const catMap=new Map((cats||[]).map(c=>[c.name,c.id]));
+    const rows=[];
+    for(const q of chosen){
+      const base=q.categories?.name || 'General Knowledge';
+      const name=base+' ('+ROOM_CODE+')';
+      let cid=catMap.get(base)||catMap.get(name);
+      if(!cid){
+        const {data: cat,error: err}=await sb.from('categories').insert({name,icon:q.categories?.icon||'🎯',color:q.categories?.color||'#00e5ff',session_id:SESSION_ID}).select('id').single();
+        if(err) throw err;
+        cid=cat.id;catMap.set(name,cid);
+      }
+      rows.push({session_id:SESSION_ID,category_id:cid,question_text:q.question_text,option_a:q.option_a,option_b:q.option_b,option_c:q.option_c,option_d:q.option_d,correct_option:q.correct_option,time_limit:q.time_limit??15,points:q.points??100,explanation:q.explanation||''});
+    }
+    const {data: check,error: checkErr}=await sb.from('game_sessions').select('status').eq('id',SESSION_ID).single();
+    if(checkErr || check?.status!=='waiting')throw new Error('Room status changed. Questions were not copied.');
+    const {error: insertErr}=await sb.from('questions').insert(rows);
+    if(insertErr)throw insertErr;
+    await loadCategories();await loadQuestions();toast(rows.length+' unique questions copied. Review them before activating.','success');
+  } catch(e){await loadCategories();await loadQuestions();toast('Question bank load failed: '+e.message,'error');}
+  finally {masterBankBusy=false;btn.disabled=false;btn.textContent='📚 Load Master Question Bank';}
+}
+
 async function activateGame() {
   if (!SESSION_ID || !allQuestions.length) { toast('Add questions first!', 'error'); return; }
   const { data: current, error: readError } = await sb.from('game_sessions').select('status').eq('id', SESSION_ID).single();
@@ -1245,6 +1294,7 @@ window.editCategory = editCategory;
 window.deleteCategory = deleteCategory;
 window.addQuestion = addQuestion;
 window.loadSampleQuestions = loadSampleQuestions;
+window.loadMasterBank = loadMasterBank;
 window.activateGame = activateGame;
 window.resetGame = resetGame;
 window.exportScores = exportScores;
