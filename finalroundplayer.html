@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>PlayAQuiz — Final Round Player</title>
   <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -739,6 +739,21 @@ html { color-scheme:dark; }
 .buzzer-btn:not(:disabled) { background:linear-gradient(145deg,#be123c,#881337); color:#fff; }
 .show-categories-btn,.show-categories-btn:hover { background:#6d28d9; color:#fff; }
 :focus-visible { outline:3px solid #f5c842; outline-offset:3px; }
+/* Keep the buzzer reachable while long questions scroll above it. */
+#joinScreen{height:100dvh;justify-content:flex-start;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));gap:10px;}
+#joinScreen .join-card{flex-shrink:0;margin:auto 0;padding:20px 16px;}
+.login-logo-wrap{margin-top:auto;}
+.btn-primary,.btn-ghost{min-height:44px;}
+.game-info-zone{overflow-y:auto;overscroll-behavior:contain;}
+.question-area{flex-shrink:0;overflow:visible;overflow-wrap:anywhere;font-size:clamp(16px,4.6vw,20px);}
+#optionsGrid.visible{flex-shrink:0;overflow:visible;}
+.opt-cell{font-size:clamp(13px,3.5vw,16px);overflow-wrap:anywhere;min-width:0;}
+.buzzer-wrap{min-height:0;padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px));gap:8px;}
+:root{--buzzer-size:clamp(85px,min(36vw,24dvh),160px);}
+.status-pill{white-space:normal;overflow:visible;font-size:14px;padding:6px 12px;}
+@media(max-width:380px){.avatar-grid{grid-template-columns:repeat(5,minmax(0,1fr));}.avatar-opt{font-size:22px;padding:5px;} #optionsGrid.visible{grid-template-columns:1fr;} .game-header{padding:6px 8px;gap:4px;} .player-identity-name{max-width:90px;}.show-categories-btn{margin-left:0;padding:6px;}}
+@media(max-height:450px){#gameScreen{height:100dvh;}.buzzer-wrap{padding:4px;gap:3px;}:root{--buzzer-size:80px;}.game-header{padding:4px 8px;}.status-pill{font-size:12px;}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 </style>
 </head>
 <body>
@@ -795,7 +810,7 @@ html { color-scheme:dark; }
     </div>
 
     <div class="step-panel active" id="step1">
-      <div class="field-label">🔑 &nbsp;Enter Room Code</div>
+      <div class="field-label">1. Enter game code</div>
       <div class="room-input-block">
         <input
           type="text" id="roomInput" class="room-code-input"
@@ -821,7 +836,7 @@ html { color-scheme:dark; }
         <div class="pill-dot"></div>
         <span>Room <span class="pill-code" id="pillCode">——</span> verified ✓</span>
       </div>
-      <div class="field-label" style="margin-top:4px;">👤 &nbsp;Your Display Name</div>
+      <div class="field-label" style="margin-top:4px;">2. Your name</div>
       <input type="text" id="nameInput" class="text-input"
         placeholder="Enter your name" maxlength="20" autocomplete="off"
         oninput="onNameInput(this)"
@@ -832,9 +847,9 @@ html { color-scheme:dark; }
     </div>
 
     <div class="step-panel" id="step3">
-      <div class="field-label">🎨 &nbsp;Pick Your Avatar</div>
+      <div class="field-label">3. Pick your avatar</div>
       <div class="avatar-grid" id="avatarGrid"></div>
-      <button class="btn-primary" id="joinBtn" onclick="joinGame()">⚡ Enter Final Round</button>
+      <button class="btn-primary" id="joinBtn" onclick="joinGame()">Join game →</button>
       <button class="btn-ghost" onclick="goToStep(2)">← Back</button>
       <div class="join-error" id="joinError"></div>
     </div>
@@ -860,7 +875,7 @@ html { color-scheme:dark; }
   </div>
 
   <div class="game-info-zone">
-    <div class="question-area" id="questionBox">Waiting for host to start...</div>
+    <div class="question-area" id="questionBox">Get ready! Wait for the host.</div>
     <div id="optionsGrid"></div>
   </div>
 
