@@ -14,7 +14,7 @@
     --teal: #3DDC97;
     --red: #D14545;
     --text-hi: #F4F1E8;
-    --text-lo: #6E7493;
+    --text-lo: #B8C1D9;
     --font-display: 'Archivo Black', 'Arial Black', sans-serif;
     --font-mono: 'JetBrains Mono', 'Courier New', monospace;
 
@@ -122,8 +122,8 @@
     --navy-panel: #E2DDD4;
     --navy-line: #C8C4BB;
     --navy-deep: #F0EDE4;
-    --gold: #C4A030;
-    --gold-bright: #D4B040;
+    --gold: #785710;
+    --gold-bright: #785710;
     background: var(--brand-bg-color);
   }
 
@@ -563,6 +563,13 @@
     border-radius: 4px; 
     padding: 2px 8px;
   }
+/* Responsive audience board while retaining host-selected event themes. */
+.tile-num,.tile-pts{color:var(--text-lo);}
+.tile-text{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;}
+.tile{height:auto;min-height:clamp(56px,7vw,110px);}
+body.theme-light{--teal:#176449;--red:#9f1239;}
+@media(max-width:700px){html,body{height:auto;min-height:100dvh;overflow-x:hidden;overflow-y:auto;} body{justify-content:flex-start;padding:12px 10px 32px;} .idle-screen{margin:auto;} .game-screen{gap:10px;} .board{grid-template-columns:minmax(0,1fr);gap:7px;} .tile{min-height:52px;padding:8px 10px;} .tile-text{font-size:15px;} .tile-num,.tile-pts{font-size:18px;} .prompt-bar{padding:12px;} .prompt-bar .prompt-text{font-size:clamp(18px,5vw,24px);} .teams-board{grid-template-columns:repeat(2,minmax(0,1fr));} .brand-watermark{position:static;align-self:flex-end;margin-top:12px;} }
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 </style>
 </head>
 <body class="theme-classic">
