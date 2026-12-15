@@ -489,7 +489,7 @@ body:has(#quizScreen:not(.hidden)) .conn-status {position:static;width:max-conte
 @media(max-height:480px) and (orientation:landscape){#quizScreen:not(.hidden){min-height:0;gap:3px;} #quizScreen .header{padding:4px 8px;} #quizScreen .progress-section{padding:3px 8px;} .quiz-action .feedback{max-height:17dvh;} .quiz-action .next-btn{min-height:42px;padding:8px;}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 .sound-tools{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:8px 0;}
-.sound-tools button,.sound-mini{background:#20304a;color:#f8fafc;border:1px solid #8294af;border-radius:10px;padding:8px;font:700 12px inherit;min-height:36px;cursor:pointer;}
+.sound-tools button,.sound-mini{background:#20304a;color:#f8fafc;border:1px solid #8294af;border-radius:10px;padding:8px;font:inherit;font-weight:700;font-size:12px;min-height:36px;cursor:pointer;}
 #quizScreen .header{flex-wrap:wrap;gap:6px;} .sound-mini{font-size:11px;padding:5px 7px;}
 </style>
 </head>
@@ -657,7 +657,7 @@ const gameSound = (() => {
   function play(kind){if(!muted)for(const [f,t,d] of patterns[kind]||[])tone(f,t,d,kind==='wrong'?'triangle':'sine');}
   async function toggle(){if(!muted&&unlocked&&ctx?.state==='running'){muted=true;if(master)master.gain.value=0;refresh();return;}muted=false;if(master)master.gain.value=.32;if(await unlock())play('ready');}
   async function test(kind){muted=false;if(master)master.gain.value=.32;if(await unlock())play(kind);}
-  function gesture(){if(!muted&&(!ctx||ctx.state!=='running'))unlock();}
+  function gesture(event){if(event.target?.closest?.('[data-game-sound]'))return;if(!muted&&(!ctx||ctx.state!=='running'))unlock();}
   document.addEventListener('pointerdown',gesture,{passive:true,capture:true});
   document.addEventListener('keydown',gesture,{capture:true});
   refresh();
