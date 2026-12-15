@@ -908,6 +908,7 @@
 .host-guide-actions #hostLoadBank{grid-column:1/-1;}
 .host-guide-actions a{text-decoration:none;display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;}
 @media(max-width:380px){.host-guide-actions{grid-template-columns:1fr;}}
+.judge-dock{position:sticky;bottom:0;z-index:20;background:#111c30;border:1px solid #53657e;border-radius:12px;padding:10px;box-shadow:0 -5px 24px #0005;}.judge-caption{color:#c2cee0;font-size:13px;margin-bottom:8px;}.judge-dock .btn{min-height:48px;}.judge-dock .btn:disabled{opacity:.65;}.judge-dock .buzz-banner{margin-bottom:8px;}
 </style>
 </head>
 <body>
@@ -1002,7 +1003,7 @@
           </div>
         </div>
       </div>
-      <div class="buzz-banner" id="buzzBanner">
+      <div class="judge-dock"><div class="judge-caption">Judge answer — buttons unlock when a player buzzes</div><div class="buzz-banner" id="buzzBanner">
         <div class="buzz-banner-name" id="buzzBannerName">—</div>
         <div class="buzz-banner-answer" id="buzzAnswerHint"></div>
       </div>
@@ -1010,7 +1011,7 @@
         <button class="btn btn-green btn-lg" id="correctBtn" onclick="markCorrect()" disabled>✅ CORRECT</button>
         <button class="btn btn-red btn-lg" id="wrongBtn" onclick="markWrong()" disabled>❌ WRONG</button>
       </div>
-      <button class="btn btn-ghost btn-md btn-full" id="revealBtn" style="margin-top:8px;" onclick="revealAnswer()" disabled title="Nobody can answer — show the correct answer with no credit and move on. Need to credit a specific player instead? Use Force Buzz on the Players tab, then mark Correct.">🛑 Reveal Answer &amp; Skip</button>
+      </div><button class="btn btn-ghost btn-md btn-full" id="revealBtn" style="margin-top:8px;" onclick="revealAnswer()" disabled title="Nobody can answer — show the correct answer with no credit and move on. Need to credit a specific player instead? Use Force Buzz on the Players tab, then mark Correct.">🛑 Reveal Answer &amp; Skip</button>
       <div class="card">
         <div class="card-hd"><div class="card-hd-title">⏱️ Timer</div></div>
         <div class="card-bd">
@@ -1629,9 +1630,10 @@ function renderSelectedQDisplay() {
 }
 
 function fireQuestion(id) {
+  if(!gameStarted||resetBusy){toast('Start the round first.');return;}
   if(questionInProgress){toast('Finish or reveal the current question first.');return;}
-  selectQuestion(id);
-  setTimeout(() => openQuestion(), 100);
+  if(!allQuestions.some(q=>q.id===id))return;
+  selectQuestion(id);openQuestion();
 }
 
 // ============================================================
@@ -1818,6 +1820,7 @@ function setupRealtime() {
 }
 
 function handlePlayerJoin(payload) {
+  if(resetBusy)return;
   const existing = Array.from(players.values()).find(p => p.name === payload.name);
   if (existing && existing.id !== payload.id) {
     const oldId = existing.id;
@@ -1838,8 +1841,8 @@ function handlePlayerJoin(payload) {
       questionInProgress: questionInProgress,
       buzzerEnabled: buzzerEnabled,
       isQuestionOpen: gameStarted && questionInProgress && isOpen,
-      questionText: selectedQ?.question_text || null,
-      questionOptions: selectedQ
+      questionText: gameStarted && questionInProgress ? selectedQ?.question_text || null : null,
+      questionOptions: gameStarted && questionInProgress && selectedQ
         ? [selectedQ.option_a, selectedQ.option_b, selectedQ.option_c, selectedQ.option_d]
         : []
     });
@@ -1888,8 +1891,8 @@ function handlePlayerJoin(payload) {
       questionInProgress: questionInProgress,
       buzzerEnabled: buzzerEnabled,
       isQuestionOpen: gameStarted && questionInProgress && isOpen,
-      questionText: selectedQ?.question_text || null,
-      questionOptions: selectedQ
+      questionText: gameStarted && questionInProgress ? selectedQ?.question_text || null : null,
+      questionOptions: gameStarted && questionInProgress && selectedQ
         ? [selectedQ.option_a, selectedQ.option_b, selectedQ.option_c, selectedQ.option_d]
         : []
     });
@@ -1914,6 +1917,8 @@ function handlePlayerJoin(payload) {
     persistPlayer(players.get(payload.id));
     toast(`✨ ${payload.avatar} ${payload.name} joined`);
   }
+  const joined=players.get(payload.id);
+  if(joined)broadcast('state_sync',{playerId:joined.id,score:joined.score,status:joined.status,isEliminated:eliminated.has(joined.id),roundStarted:gameStarted,questionInProgress:gameStarted&&questionInProgress,buzzerEnabled:buzzerEnabled,isQuestionOpen:gameStarted&&questionInProgress&&isOpen,questionText:gameStarted&&questionInProgress?selectedQ?.question_text:null,questionOptions:gameStarted&&questionInProgress&&selectedQ?[selectedQ.option_a,selectedQ.option_b,selectedQ.option_c,selectedQ.option_d]:[]});
   broadcast('player_list_update', { players: Array.from(players.values()) });
   renderAll();
 }
@@ -2103,6 +2108,7 @@ function randomQuestion() {
 }
 
 function openQuestion() {
+  if(resetBusy)return;
   if (!selectedQ) {
     toast('Click Random Question first!');
     return;
@@ -2226,7 +2232,7 @@ function markWrong() {
 }
 
 function revealAnswer() {
-  if (!selectedQ) return;
+  if (!selectedQ||!gameStarted||!questionInProgress||resetBusy) return;
   if (!confirm('Nobody answered correctly? This reveals the correct answer with no points awarded and moves to the next question.')) return;
 
   const opts = [selectedQ.option_a, selectedQ.option_b, selectedQ.option_c, selectedQ.option_d];
