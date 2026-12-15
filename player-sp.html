@@ -924,6 +924,7 @@ async function joinGame() {
     return;
   }
   
+  if(localStorage.getItem('sp_session_id')!==statusCheck.sessionId)clearPlayerSession();
   SESSION_ID = statusCheck.sessionId;
   ROOM_CODE = roomCode;
   
@@ -1254,7 +1255,14 @@ function escapeHtml(str) {
   return str.replace(/[&<>]/g, m => m === '&' ? '&amp;' : m === '<' ? '&lt;' : '&gt;'); 
 }
 
+async function resumeMatchesRoom(sessionId,code){
+  if(!sessionId||!code)return false;
+  const {data,error}=await sb.from('game_sessions').select('id,room_code,status,game_type').eq('id',sessionId).maybeSingle();
+  return !error&&!!data&&data.room_code===code&&data.status==='active'&&data.game_type==='self_paced';
+}
 async function autoRejoin() {
+  const requestedCode=roomFromUrl?.trim().toUpperCase();
+  if(!requestedCode){clearPlayerSession();return;}
   const playerToken = getPlayerToken();
   const playerId = localStorage.getItem('sp_player_id');
   const sessionId = localStorage.getItem('sp_session_id');
@@ -1270,6 +1278,7 @@ async function autoRejoin() {
           .eq('id', data.id)
           .maybeSingle();
         if (!error && player) {
+          if(player.is_eliminated||!await resumeMatchesRoom(player.session_id,requestedCode)){clearPlayerSession();return;}
           const newToken = getPlayerToken();
           await sb.from('players')
             .update({ player_token: newToken })
@@ -1302,7 +1311,7 @@ async function autoRejoin() {
     return;
   }
   
-  if (player.is_eliminated) {
+  if (player.is_eliminated || player.session_id!==sessionId || !await resumeMatchesRoom(sessionId,requestedCode)) {
     clearPlayerSession();
     return;
   }
@@ -1319,9 +1328,10 @@ async function autoRejoin() {
 async function loadQuestionsAndResume() {
   const { data: session } = await sb
     .from('game_sessions')
-    .select('room_code, branding_image')
+    .select('room_code, branding_image,status,game_type')
     .eq('id', SESSION_ID)
     .single();
+  if(!session||session.status!=='active'||session.game_type!=='self_paced'||session.room_code!==roomFromUrl?.toUpperCase()){clearPlayerSession();myPlayer=null;SESSION_ID=null;score=0;correctCount=0;return;}
   if (session) {
     ROOM_CODE = session.room_code;
     if (session.branding_image) applyBrandingImage(session.branding_image);
