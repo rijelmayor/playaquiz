@@ -1228,6 +1228,10 @@ function updateBuzzerUI() {
     btn.disabled = true;
     btn.innerText = 'OUT';
     setStatus('⚡ Eliminated', 'var(--red)');
+  } else if (myStatus === 'buzz_pending') {
+    btn.disabled=true;btn.innerText='SENT';setStatus('Wait for the host…','var(--amber)');
+  } else if (myStatus === 'correct') {
+    btn.disabled=true;btn.innerText='✓';setStatus('Correct! Well done!','var(--green)');
   } else if (myStatus === 'buzzed') {
     btn.disabled = true;
     btn.classList.add('buzzed-state');
@@ -1259,9 +1263,11 @@ function buzz() {
   }
   gameSound.unlock().then(ok=>{if(ok)gameSound.play('buzz');});
   if (navigator.vibrate) navigator.vibrate([60,20,60]);
-  myStatus = 'buzzed';
+  myStatus = 'buzz_pending';
   updateBuzzerUI();
-  if (ch) ch.send({ type:'broadcast', event:'buzz', payload:{ id:myId, name:myName, avatar:myAvatar }});
+  if(!ch){myStatus='waiting';updateBuzzerUI();showToast('Not connected. Try again.');return;}
+  ch.send({ type:'broadcast', event:'buzz', payload:{ id:myId, name:myName, avatar:myAvatar }}).then(result=>{if(result!=='ok'&&myStatus==='buzz_pending'){myStatus='waiting';updateBuzzerUI();showToast('Buzz not sent. Try again.');}}).catch(()=>{if(myStatus==='buzz_pending'){myStatus='waiting';updateBuzzerUI();}});
+  setTimeout(()=>{if(myStatus==='buzz_pending'){myStatus='waiting';updateBuzzerUI();showToast('Waiting for host confirmation. Try again if buzzers are open.');}},3000);
 }
 
 function updateScore(newScore) {
@@ -1540,6 +1546,7 @@ function handleEvent(event, payload) {
       break;
     case 'question_open':
       if(myStatus!=='eliminated'){
+        hasAnsweredWrongThisQuestion=false;
         myStatus='waiting';
         isOpen=true;
         globalBuzzerEnabled=true;
