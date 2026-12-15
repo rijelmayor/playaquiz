@@ -903,7 +903,12 @@
         text-shadow: 0 0 6px rgba(245,158,11,.5);
       }
     }
-  </style>
+  .host-guide{font-size:14px;line-height:1.55;color:#e2e8f0;margin:8px 0;}
+.host-guide-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.host-guide-actions #hostLoadBank{grid-column:1/-1;}
+.host-guide-actions a{text-decoration:none;display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;}
+@media(max-width:380px){.host-guide-actions{grid-template-columns:1fr;}}
+</style>
 </head>
 <body>
 
@@ -919,7 +924,7 @@
     <div class="join-card">
       <label class="field-label">Room Code</label>
       <input class="big-input" id="joinInput" type="text" placeholder="######" maxlength="8" autocomplete="off" autocapitalize="characters">
-      <div class="join-hint">Enter the room code from Final Round setup</div>
+      <div class="join-hint">Create a Buzzer room in Room Manager, then enter its code here.</div>
       <button class="btn btn-gold btn-lg btn-full" onclick="joinRoom()">🎮 Connect</button>
     </div>
   </div>
@@ -929,7 +934,7 @@
   <div class="topbar">
     <div>
       <div class="topbar-logo">PLAYAQUIZ</div>
-      <div class="topbar-title">Host Control</div>
+      <div class="topbar-title">Buzzer Game — Host</div>
     </div>
     <div class="room-chip">
       <div class="live-dot" id="liveDot"></div>
@@ -938,13 +943,13 @@
   </div>
   <div class="tabbar">
     <button class="tab-btn active" onclick="switchTab('setup')"><span class="tab-icon">⚙️</span>Setup</button>
-    <button class="tab-btn" onclick="switchTab('game')"><span class="tab-icon">⚡</span>Game</button> 
+    <button class="tab-btn" onclick="switchTab('game')"><span class="tab-icon">⚡</span>Play</button> 
     <button class="tab-btn" onclick="switchTab('players')"><span class="tab-icon">👥</span>Players</button>
     <button class="tab-btn" onclick="switchTab('foh')"><span class="tab-icon">📺</span>FOH</button>
   </div>
   <div class="tabs-content">
     <!-- Setup Panel -->
-    <div class="tab-panel active" id="panel-setup">
+    <div class="tab-panel active" id="panel-setup"><div class="card"><div class="card-hd"><div class="card-hd-title">Start here — Buzzer Game</div></div><div class="card-bd"><p class="host-guide">1. Load questions. 2. Open the public display and enable sound. 3. Share the player link. 4. Start the round when everyone is ready.</p><div class="host-guide-actions"><button id="hostLoadBank" class="btn btn-purple btn-full" onclick="loadHostMasterBank()">📚 Load master questions</button><a id="hostFOHLink" class="btn btn-accent" target="_blank" rel="noopener noreferrer">📺 Open display</a><a id="hostPlayerLink" class="btn btn-ghost" target="_blank" rel="noopener noreferrer">🎮 Open player</a><button class="btn btn-ghost" onclick="copyHostPlayerLink()">Copy player link</button><a class="btn btn-ghost" href="/room-manager.html">Room Manager</a></div><p id="hostBankStatus" class="host-guide" role="status">Checking question bank…</p></div></div>
       <div class="card">
         <div class="card-hd"><div class="card-hd-title">🏠 Room</div><span id="connLabel" style="font-size:9px;">Offline</span></div>
         <div class="card-bd">
@@ -981,7 +986,7 @@
           <div id="qDisplay" class="hidden"></div>
           <!-- IMPORT BUTTON + hidden file input -->
           <div style="margin-top: 12px; display: flex; gap: 10px;">
-            <button class="btn btn-purple btn-md btn-full" onclick="randomQuestion()">🎲 Random Question</button>
+            <button class="btn btn-purple btn-md btn-full" onclick="randomQuestion()">🎲 Pick a question</button>
             <button class="btn btn-ghost btn-md" style="flex:1;" onclick="document.getElementById('importCsvInput').click()">📂 Import Questions (CSV)</button>
             <input type="file" id="importCsvInput" accept=".csv" style="display: none;" onchange="handleCsvImport(event)">
           </div>
@@ -990,7 +995,7 @@
       <div class="card">
         <div class="card-hd"><div class="card-hd-title">🔔 Buzzer Control</div></div>
         <div class="card-bd" style="display:flex; flex-direction:column; gap:8px;">
-          <button class="btn btn-accent btn-xl btn-full" id="openBuzzBtn" onclick="openQuestion()" disabled>🔔 OPEN BUZZERS</button>
+          <button class="btn btn-accent btn-xl btn-full" id="openBuzzBtn" onclick="openQuestion()" disabled>🔔 Show question & open buzzers</button>
           <div class="btn-grid-2">
             <button class="btn btn-ghost" id="resetBuzzBtn" onclick="resetBuzzers()" disabled title="Re-opens buzzers for all non-locked players on the current question">↺ Reset Buzzers</button>
             <button class="btn btn-orange" id="buzzerToggleBtn" onclick="toggleBuzzer()">🔔 ON</button>
@@ -1229,6 +1234,8 @@ async function connectRoom(code) {
     }
     
     // Room exists — use its session ID
+    if (existingSession.game_type !== "final_round") throw new Error("This is not a Buzzer Final Round room. Create one in Room Manager.");
+    if (!["active","waiting"].includes(existingSession.status)) throw new Error("Make the room available in Room Manager first.");
     sessionId = existingSession.id;
     
     // Optional: Verify the room is active/waiting (not ended)
@@ -1254,6 +1261,8 @@ async function connectRoom(code) {
     
     document.getElementById('chipCode').innerText = roomCode;
     document.getElementById('bigRoomCode').innerText = roomCode;
+    document.getElementById('hostFOHLink').href='finalroundfoh.html?room='+encodeURIComponent(roomCode);
+    document.getElementById('hostPlayerLink').href='finalroundplayer.html?room='+encodeURIComponent(roomCode);
     
     loadingScreen.style.display = 'none';
     appScreen.classList.add('active');
@@ -1507,17 +1516,49 @@ function hideImportProgress() {
   }
 }
 
+let hostBankBusy=false;
+async function copyHostPlayerLink(){
+  try{await navigator.clipboard.writeText(document.getElementById('hostPlayerLink').href);toast('Player link copied!');}catch(e){toast('Open Player and copy its address.');}
+}
+async function loadHostMasterBank(){
+  if(!sessionId||hostBankBusy||gameStarted){toast('Prepare questions before starting the round.');return;}
+  hostBankBusy=true;const btn=document.getElementById('hostLoadBank');btn.disabled=true;btn.textContent='Loading…';
+  try{
+    const {data:room,error:re}=await sb.from('game_sessions').select('status,game_type').eq('id',sessionId).single();
+    if(re||room?.game_type!=='final_round'||!['waiting','active'].includes(room.status))throw new Error('Room is unavailable.');
+    const {data:source,error:qe}=await sb.from('questions').select('question_text,option_a,option_b,option_c,option_d,correct_option,time_limit,points,explanation,categories(name,icon,color,session_id)').is('session_id',null).order('id');
+    if(qe)throw qe;
+    const {data:existing,error:ee}=await sb.from('questions').select('question_text').eq('session_id',sessionId);if(ee)throw ee;
+    const norm=v=>v.trim().toLowerCase();const seen=new Set((existing||[]).map(q=>norm(q.question_text)));const unique=[];
+    for(const q of source||[]){if(!q.question_text?.trim()||seen.has(norm(q.question_text))||![0,1,2,3].includes(q.correct_option)||![q.option_a,q.option_b,q.option_c,q.option_d].every(v=>typeof v==='string'&&v.trim())||q.categories?.session_id)continue;seen.add(norm(q.question_text));unique.push(q);}
+    shuffleArray(unique);const chosen=unique.slice(0,30);
+    if(!chosen.length){toast('No new unique questions available.');return;}
+    const {data:cats,error:ce}=await sb.from('categories').select('id,name').eq('session_id',sessionId);if(ce)throw ce;
+    const map=new Map((cats||[]).map(c=>[c.name,c.id]));const rows=[];
+    for(const q of chosen){const base=q.categories?.name||'General Knowledge',name=base+' ('+roomCode+')';let cid=map.get(base)||map.get(name);
+      if(!cid){const {data:cat,error:err}=await sb.from('categories').insert({name,icon:q.categories?.icon||'🎯',color:q.categories?.color||'#00e5ff',session_id:sessionId}).select('id').single();if(err)throw err;cid=cat.id;map.set(name,cid);}
+      rows.push({session_id:sessionId,category_id:cid,question_text:q.question_text,option_a:q.option_a,option_b:q.option_b,option_c:q.option_c,option_d:q.option_d,correct_option:q.correct_option,time_limit:q.time_limit??15,points:q.points??100,explanation:q.explanation||''});
+    }
+    if(gameStarted)throw new Error('Round has already started.');
+    const {error:ie}=await sb.from('questions').insert(rows);if(ie)throw ie;await loadQuestions();toast(rows.length+' questions ready!');
+  }catch(e){toast('Could not load questions: '+e.message);await loadQuestions();}
+  finally{hostBankBusy=false;btn.disabled=false;btn.textContent='📚 Load master questions';}
+}
 async function loadQuestions() {
   if (!sessionId) return;
   try {
-    const { data: cats } = await sb.from('categories').select('*').order('name');
+    const { data: cats,error: catError } = await sb.from('categories').select('*').eq('session_id',sessionId).order('name');
+    if(catError)throw catError;
     categories = cats || [];
-    const { data: qs } = await sb.from('questions').select('*, categories(name, icon)').eq('session_id', sessionId).order('created_at');
+    const { data: qs,error: qError } = await sb.from('questions').select('*, categories(name, icon)').eq('session_id', sessionId).order('created_at');
+    if(qError)throw qError;
     allQuestions = qs || [];
+    document.getElementById('hostBankStatus').textContent=allQuestions.length+' questions ready'+(allQuestions.length?'':' — load master questions or import CSV.');
     renderCategoryFilters();
     renderQList();
   } catch (err) {
     console.error('Load questions error:', err);
+    document.getElementById('hostBankStatus').textContent='Could not load questions — reconnect or retry.';
   }
 }
 
@@ -2284,6 +2325,9 @@ function eliminatePlayer(playerId) {
 
 
 function startRound() {
+  if(gameStarted){toast('Round already started. Use the Game tab.');switchTab('game');return;}
+  if(hostBankBusy||!allQuestions.length){toast('Load questions before starting.');switchTab('setup');return;}
+  if(!channel||channel.state!=='joined'){toast('Waiting for live connection. Try again.');return;}
   const minPlayers = parseInt(document.getElementById('minPlayersInput').value) || 2;
   if (players.size < minPlayers) {
     toast(`Need at least ${minPlayers} players to start. Currently: ${players.size} players`);
